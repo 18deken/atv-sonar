@@ -1,0 +1,107 @@
+name: Release
+
+# Publica una versión: compila el APK release, lo firma con la llave del repositorio
+# (secretos) y crea el Release de GitHub con los APK adjuntos.
+#  - Automático al subir una etiqueta vX.Y.Z
+#  - O a mano: Actions › Release › Run workflow (crea la etiqueta)
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión a publicar (ej. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versión
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+
+      - name: Revisar secretos de firma
+        env:
+          KS: ${{ secrets.SONAR_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.SONAR_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.SONAR_KEY_ALIAS }}
+          KP: ${{ secrets.SONAR_KEY_PASSWORD }}
+        run: |
+          for n in KS KSP KA KP; do
+            if [ -z "${!n}" ]; then
+              echo "::error::Faltan los secretos de firma (SONAR_KEYSTORE_BASE64, SONAR_KEYSTORE_PASSWORD, SONAR_KEY_ALIAS, SONAR_KEY_PASSWORD) en Settings › Secrets and variables › Actions."
+              exit 1
+            fi
+          done
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Preparar llave de firma
+        env:
+          KS: ${{ secrets.SONAR_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.SONAR_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.SONAR_KEY_ALIAS }}
+          KP: ${{ secrets.SONAR_KEY_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/sonar-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/sonar-release.jks"
+            echo "storePassword=$KSP"
+            echo "keyAlias=$KA"
+            echo "keyPassword=$KP"
+          } > keystore.properties
+
+      - name: Pruebas
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Compilar APK release
+        run: ./gradlew :app:assembleRelease
+
+      - name: Nombrar APK
+        run: |
+          V=${{ steps.v.outputs.version }}
+          mkdir -p out
+          for f in app/build/outputs/apk/release/*.apk; do
+            abi=$(basename "$f" .apk | sed -E 's/^app-//; s/-release$//; s/-unsigned$//')
+            cp "$f" "out/SONAR-$V-$abi.apk"
+          done
+          ls -la out
+          # verificar que vengan firmados
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in out/*.apk; do "$BT/apksigner" verify "$f"; done
+
+      - name: Notas de la versión
+        id: notes
+        run: |
+          N="docs/releases/v${{ steps.v.outputs.version }}.md"
+          if [ -f "$N" ]; then echo "file=$N" >> "$GITHUB_OUTPUT"; else echo "SONAR ${{ steps.v.outputs.version }}" > notes.md; echo "file=notes.md" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publicar Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: SONAR ${{ steps.v.outputs.version }}
+          body_path: ${{ steps.notes.outputs.file }}
+          files: out/*.apk
+          make_latest: true
+
+      - name: Limpiar llave
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/sonar-release.jks"
