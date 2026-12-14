@@ -32,6 +32,7 @@ class PlaybackService : MediaLibraryService() {
         Store.init(this)
         Library.start(this) // Android Auto puede abrir el servicio sin que la app esté abierta
         OnlineResolver.init(this)
+        scope.launch { runCatching { mx.atvsonar.app.data.RemoteConfig.load(this@PlaybackService) } }
         mx.atvsonar.app.data.Net.start(this)
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(

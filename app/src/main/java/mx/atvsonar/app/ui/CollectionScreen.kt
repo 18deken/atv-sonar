@@ -174,14 +174,11 @@ fun CollectionScreen(key: String) {
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { PlayerConn.play(songs, -1, key, label, shuffle = true) }, enabled = songs.isNotEmpty()) {
-                            Icon(Icons.Rounded.Shuffle, "Aleatorio", tint = if (isThis && ui.shuffle) C.Accent else C.Sub, modifier = Modifier.size(28.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        PlayCircle(isThis && ui.isPlaying, enabled = songs.isNotEmpty()) {
-                            if (isThis && ui.count > 0) PlayerConn.toggle() else PlayerConn.play(songs, 0, key, label)
-                        }
                     }
+                    if (songs.isNotEmpty()) PlayShufflePills(
+                        { if (isThis && ui.count > 0) PlayerConn.toggle() else PlayerConn.play(songs, 0, key, label) },
+                        { PlayerConn.play(songs, -1, key, label, shuffle = true) },
+                    )
                 }
             }
             if (songs.isEmpty()) item {

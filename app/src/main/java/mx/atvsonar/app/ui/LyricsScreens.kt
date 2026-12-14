@@ -143,7 +143,7 @@ fun LyricsCard() {
                     val cur = from + i == idx
                     Text(
                         line.text.ifBlank { "♪" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp,
-                        color = if (cur) Color.White else Color.White.copy(alpha = .45f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = if (cur) C.Accent else Color.White.copy(alpha = .45f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -205,7 +205,7 @@ fun LyricsScreen() {
                         val past = l.synced && i < idx
                         val cur = i == idx
                         val c by animateColorAsState(
-                            when { !l.synced -> Color.White; cur -> Color.White; past -> Color.White.copy(alpha = .6f); else -> Color.White.copy(alpha = .35f) },
+                            when { !l.synced -> Color.White; cur -> C.Accent; past -> Color.White.copy(alpha = .6f); else -> Color.White.copy(alpha = .35f) },
                             label = "c",
                         )
                         Text(

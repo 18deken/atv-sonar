@@ -56,6 +56,11 @@ object OnlineLists {
                 val id = key.removePrefix("genre:").substringBefore('|').toLongOrNull() ?: return null
                 OnlineList(key, key.substringAfter('|', "Género"), "Lo más escuchado del género", null, DeezerCatalog.chart(id))
             }
+            key.startsWith("mood:") -> {
+                val q = key.removePrefix("mood:").substringBefore('|')
+                val (cover, tracks) = DeezerCatalog.playlistTracks(q)
+                OnlineList(key, key.substringAfter('|', q), "Para tu estado de ánimo", cover, tracks)
+            }
             key.startsWith("mix:") -> {
                 val id = key.removePrefix("mix:").toLongOrNull() ?: return null
                 val a = runCatching { DeezerCatalog.artistInfo(id) }.getOrNull()

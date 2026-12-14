@@ -124,7 +124,7 @@ fun VideoCatalogContent(query: String, bottom: androidx.compose.ui.unit.Dp) {
                         val videoId = item.videoId
                         if (videoId != null) {
                             runCatching { OnlineAudioDownloads.enqueue(context, videoId, item.title) }
-                                .onSuccess { app.say("Descarga añadida · mírala en la pestaña Descargas") }
+                                .onSuccess { app.say("Descarga añadida · mírala en Biblioteca › Descargas") }
                                 .onFailure { app.say("No se pudo iniciar la descarga: ${it.message}") }
                         } else {
                             app.say("Este resultado no es una canción descargable.")

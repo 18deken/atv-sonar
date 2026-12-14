@@ -95,7 +95,8 @@ object YtDlpRuntime {
             ensureInitialized(app)
             _state.update { it.copy(busy = true, message = "Actualizando yt-dlp…") }
             try {
-                val status = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.NIGHTLY)
+                val status = YoutubeDL.getInstance().updateYoutubeDL(app,
+                    if (mx.atvsonar.app.data.RemoteConfig.ytdlpChannel == "stable") YoutubeDL.UpdateChannel.STABLE else YoutubeDL.UpdateChannel.NIGHTLY)
                 prefs.edit().putLong(KEY_LAST_UPDATE, System.currentTimeMillis()).apply()
                 val v = YoutubeDL.getInstance().version(app)
                 val msg = if (status == YoutubeDL.UpdateStatus.DONE) "yt-dlp actualizado a $v" else "yt-dlp ya está al día ($v)"

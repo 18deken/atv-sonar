@@ -1,5 +1,18 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Download
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -120,18 +133,28 @@ fun LibraryScreen() {
                 }
                 IconButton(onClick = { searching = false; filterText = "" }) { Icon(Icons.Rounded.Close, "Cerrar") }
             } else {
-                Text("Tu biblioteca", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                if (filter != null) IconButton(onClick = { app.libFilter = null }, modifier = Modifier.padding(end = 2.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás")
+                }
+                Text(filter?.label ?: "Biblioteca", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Buscar", modifier = Modifier.size(28.dp)) }
                 IconButton(onClick = { app.createPlaylist = emptyList() }) { Icon(Icons.Rounded.Add, "Crear playlist", modifier = Modifier.size(30.dp)) }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (filter != null) {
-                Box(Modifier.size(36.dp).clip(CircleShape).clickable { app.libFilter = null }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).padding(0.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, "Quitar filtro", tint = C.Text) }
-                }
-                Pill(filter.label, true, { app.libFilter = null })
-            } else LibFilter.entries.forEach { f -> Pill(f.label, false, { app.libFilter = f }) }
+        if (filter == null && !searching) {
+            LibraryMenu(bottom)
+            return@Column
+        }
+        if (filter == LibFilter.PLAYLISTS) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(50)).background(C.Accent)
+                    .clickable { app.createPlaylist = emptyList() }.padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Nueva playlist", color = Color.White, fontWeight = FontWeight.Bold)
+            }
         }
         if (filter != LibFilter.SONGS) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -202,5 +225,56 @@ private fun LibRow(it: LibItem, playing: Boolean, onClick: () -> Unit) {
         }
         if (playing) Equalizer()
         if (it.coll.kind == CollKind.FOLDER) Spacer(Modifier.width(4.dp))
+    }
+}
+
+/** Portada de Biblioteca: categorías con su conteo y flecha, como en el diseño. */
+@Composable
+private fun LibraryMenu(bottom: androidx.compose.ui.unit.Dp) {
+    val app = LocalApp.current
+    val lib by Library.state.collectAsState()
+    val store by Store.data.collectAsState()
+    val ctx = LocalContext.current
+    val downloads by remember { mx.atvsonar.app.online.OnlineAudioDownloads.observe(ctx.applicationContext) }.collectAsState(initial = emptyList())
+    val active = downloads.count { !it.state.isFinished }
+    val recent = remember(lib, store.contexts) {
+        store.contexts.entries.sortedByDescending { it.value }.mapNotNull { Collections.resolve(it.key, lib, store) }.filter { it.songs.isNotEmpty() }.take(10)
+    }
+    data class Entry(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val count: String, val onClick: () -> Unit)
+    val entries = listOf(
+        Entry(Icons.Rounded.Favorite, "Tus me gusta", "${store.likes.size}") { app.go(Route.Coll(Keys.LIKED)) },
+        Entry(Icons.AutoMirrored.Rounded.QueueMusic, "Playlists", "${store.playlists.size + 1}") { app.libFilter = LibFilter.PLAYLISTS },
+        Entry(Icons.Rounded.Album, "Álbumes", "${lib.albums.size}") { app.libFilter = LibFilter.ALBUMS },
+        Entry(Icons.Rounded.Person, "Artistas", "${lib.artists.size}") { app.libFilter = LibFilter.ARTISTS },
+        Entry(Icons.Rounded.MusicNote, "Canciones", "${lib.songs.size}") { app.libFilter = LibFilter.SONGS },
+        Entry(Icons.Rounded.Folder, "Carpetas", "${lib.folders.size}") { app.libFilter = LibFilter.FOLDERS },
+        Entry(Icons.Rounded.Download, "Descargas", if (active > 0) "$active en curso" else "") { app.go(Route.Downloads) },
+    )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(C.Card)) {
+                entries.forEachIndexed { i, e ->
+                    Row(Modifier.fillMaxWidth().clickable(onClick = e.onClick).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(C.Accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                            Icon(e.icon, null, tint = C.Accent, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (e.count.isNotEmpty()) Text(e.count, color = C.Sub, fontSize = 14.sp)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                    }
+                    if (i < entries.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 64.dp), color = Color.White.copy(alpha = .06f))
+                }
+            }
+        }
+        if (recent.isNotEmpty()) {
+            item { SectionTitle("Escuchado recientemente") }
+            items(recent, key = { "r" + it.key }) { c ->
+                LibRow(LibItem(c, when (c.kind) {
+                    CollKind.ARTIST -> "Artista"; CollKind.ALBUM -> "Álbum • ${c.subtitle.substringBefore(" · ")}"
+                    CollKind.FOLDER -> "Carpeta"; CollKind.GENRE -> "Género"; else -> "Playlist"
+                }, 0, 0), false) { app.go(Route.Coll(c.key)) }
+            }
+        }
     }
 }

@@ -107,6 +107,15 @@ object DeezerCatalog {
         parseTracks(data("/playlist/${pick.optLong("id")}/tracks?limit=100"))
     }
 
+    /** Playlist editorial que mejor coincide con [query] (de preferencia hecha por Deezer). */
+    suspend fun playlistTracks(query: String): Pair<String?, List<DzTrack>> = withContext(Dispatchers.IO) {
+        val lists = data("/search/playlist?limit=20&q=${Http.enc(query)}")
+        val all = (0 until lists.length()).map { lists.getJSONObject(it) }
+        val pick = all.firstOrNull { it.optJSONObject("user")?.optString("name").orEmpty().contains("Deezer", true) } ?: all.firstOrNull()
+            ?: return@withContext null to emptyList()
+        pick.optString("picture_xl").ifBlank { null } to parseTracks(data("/playlist/${pick.optLong("id")}/tracks?limit=100"))
+    }
+
     suspend fun newReleases(): List<DzAlbum> = withContext(Dispatchers.IO) {
         parseAlbums(data("/editorial/0/releases?limit=60"))
     }

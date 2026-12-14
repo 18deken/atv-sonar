@@ -99,9 +99,45 @@ object OnlineResolver {
     /** Canciones de Deezer que se están buscando en línea ahora mismo (para el indicador «Buscando…»). */
     val resolving = kotlinx.coroutines.flow.MutableStateFlow<Set<Long>>(emptySet())
 
-    fun init(context: Context) { appContext = context.applicationContext }
+    fun init(context: Context) {
+        if (appContext != null) return
+        appContext = context.applicationContext
+        mx.atvsonar.app.online.OnlineSearch.init(context)
+        scope.launch { loadMatches() }
+    }
 
-    fun choose(deezerId: Long, c: YtCandidate) { chosen[deezerId] = c; cache.remove(deezerId) }
+    // ---- coincidencias recordadas (Deezer -> video), para que sigan sonando aunque falle la búsqueda
+    private fun matchesFile() = appContext?.let { java.io.File(it.filesDir, "matches.json") }
+
+    private fun loadMatches() = runCatching {
+        val f = matchesFile() ?: return@runCatching
+        if (!f.exists()) return@runCatching
+        val o = org.json.JSONObject(f.readText())
+        o.keys().forEach { k ->
+            val j = o.getJSONObject(k)
+            chosen.putIfAbsent(k.toLong(), YtCandidate(j.getString("v"), j.optString("t"), listOf(j.optString("a")).filter { it.isNotBlank() },
+                j.optString("al"), j.optInt("d"), j.optBoolean("o"), j.optBoolean("iv"), null))
+        }
+    }
+
+    @Volatile private var saveJob: kotlinx.coroutines.Job? = null
+    private fun saveMatchesLater() {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            kotlinx.coroutines.delay(2000)
+            runCatching {
+                val o = org.json.JSONObject()
+                chosen.entries.toList().takeLast(5000).forEach { (k, c) ->
+                    o.put(k.toString(), org.json.JSONObject().put("v", c.videoId).put("t", c.title).put("a", c.artist)
+                        .put("al", c.album).put("d", c.durationSec).put("o", c.officialAudio).put("iv", c.isVideo))
+                }
+                val f = matchesFile() ?: return@runCatching
+                val tmp = java.io.File(f.path + ".tmp"); tmp.writeText(o.toString()); tmp.renameTo(f)
+            }
+        }
+    }
+
+    fun choose(deezerId: Long, c: YtCandidate) { chosen[deezerId] = c; cache.remove(deezerId); saveMatchesLater() }
     fun chosen(deezerId: Long): YtCandidate? = chosen[deezerId]
     fun videoIdOf(deezerId: Long): String? = cache[deezerId]?.videoId ?: chosen[deezerId]?.videoId
 
@@ -113,6 +149,7 @@ object OnlineResolver {
         // en una fila no se puede preguntar: se acepta la mejor si es razonable
         if (!r.confident && best.score < 0.55) error("No hay una versión confiable de «${t.title}»")
         chosen[t.id] = best.candidate
+        saveMatchesLater()
         return best.candidate
     }
 

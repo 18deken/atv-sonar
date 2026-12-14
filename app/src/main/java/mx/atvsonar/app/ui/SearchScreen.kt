@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -64,7 +65,7 @@ import mx.atvsonar.app.data.Song
 import mx.atvsonar.app.data.Store
 import mx.atvsonar.app.playback.PlayerConn
 
-private data class Tile(val title: String, val color: Color, val art: Song?, val onClick: () -> Unit)
+private data class Tile(val title: String, val color: Color, val art: Song?, val picture: String? = null, val colors: List<Color>? = null, val onClick: () -> Unit)
 
 @Composable
 fun SearchScreen() {
@@ -109,27 +110,25 @@ fun SearchScreen() {
         finally { onlineLoading = false }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(C.AccentDark.copy(alpha = .22f), Color.Transparent), endY = 500f)).statusBarsPadding()) {
         if (!active) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
-                LogoWide(Modifier.fillMaxWidth(), height = 22.dp)
-                Spacer(Modifier.height(10.dp))
-                Text("Buscar", style = MaterialTheme.typography.headlineLarge)
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Explorar", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             }
         }
         Row(Modifier.padding(horizontal = if (active) 8.dp else 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (active) IconButton(onClick = { query = ""; focus.clearFocus() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás") }
             Row(
-                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(6.dp)).background(if (active) C.CardHi else Color.White)
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(C.CardHi)
                     .clickable { fr.requestFocus() }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!active) { Icon(Icons.Rounded.Search, null, tint = Color.Black, modifier = Modifier.size(26.dp)); Spacer(Modifier.width(10.dp)) }
+                if (!active) { Icon(Icons.Rounded.Search, null, tint = C.Sub, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(10.dp)) }
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("¿Qué quieres escuchar?", color = if (active) C.Sub else Color(0xFF535353), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (query.isEmpty()) Text("Artistas, canciones o álbumes", color = C.Sub, fontSize = 16.sp)
                     BasicTextField(
                         query, { query = it }, singleLine = true,
-                        textStyle = TextStyle(color = if (active) C.Text else Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                        textStyle = TextStyle(color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                         cursorBrush = SolidColor(C.Accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -263,20 +262,32 @@ private fun RecentSearches(bottom: androidx.compose.ui.unit.Dp, open: (String) -
     }
 }
 
+private data class Mood(val name: String, val query: String, val colors: List<Color>)
+
+private val MOODS = listOf(
+    Mood("Para entrenar", "Workout", listOf(Color(0xFFFF6A00), Color(0xFFB33A00))),
+    Mood("Relajarse", "Chill", listOf(Color(0xFF2D6BFF), Color(0xFF1530A0))),
+    Mood("Fiesta", "Party Hits", listOf(Color(0xFFE0245E), Color(0xFF7A0F35))),
+    Mood("Concentración", "Focus", listOf(Color(0xFF00A884), Color(0xFF005C48))),
+    Mood("Romántica", "Romántica", listOf(Color(0xFFFF4F8B), Color(0xFF8E1F4A))),
+    Mood("Para dormir", "Sleep", listOf(Color(0xFF5B4BDB), Color(0xFF231A6B))),
+    Mood("Feliz", "Happy Hits", listOf(Color(0xFFFFB300), Color(0xFFB36B00))),
+    Mood("Nostalgia", "Throwback", listOf(Color(0xFF8E2DE2), Color(0xFF4A00A0))),
+    Mood("Desamor", "Desamor", listOf(Color(0xFF546E7A), Color(0xFF263238))),
+    Mood("De viaje", "Road Trip", listOf(Color(0xFF00B8D4), Color(0xFF006978))),
+)
+
 @Composable
 private fun ExploreGrid(bottom: androidx.compose.ui.unit.Dp) {
     val app = LocalApp.current
     val lib by Library.state.collectAsState()
     val store by Store.data.collectAsState()
+    var tab by rememberSaveable { mutableStateOf(0) }
     val tiles = remember(lib, store.playlists, store.likes.size) {
         fun first(list: List<Song>) = list.firstOrNull()
         buildList {
             add(Tile("Canciones", Color(0xFFDC148C), first(lib.songs.shuffled())) { app.go(Route.Coll(Keys.ALL)) })
-            add(Tile("Álbumes", Color(0xFF006450), lib.albums.randomOrNull()?.songs?.first()) { app.openLibrary(LibFilter.ALBUMS) })
-            add(Tile("Artistas", Color(0xFF1E3264), lib.artists.randomOrNull()?.songs?.first()) { app.openLibrary(LibFilter.ARTISTS) })
-            add(Tile("Carpetas", Color(0xFF8400E7), lib.folders.randomOrNull()?.songs?.first()) { app.openLibrary(LibFilter.FOLDERS) })
             add(Tile("Tus me gusta", Color(0xFFB34700), lib.byId[store.likes.keys.firstOrNull() ?: -1]) { app.go(Route.Coll(Keys.LIKED)) })
-            add(Tile("Playlists", Color(0xFF8D67AB), null) { app.openLibrary(LibFilter.PLAYLISTS) })
             add(Tile("Agregadas recientemente", Color(0xFFE8115B), first(lib.songs.sortedByDescending { it.dateAdded })) { app.go(Route.Coll(Keys.RECENT_ADDED)) })
             add(Tile("Tus más escuchadas", Color(0xFFBA5D07), null) { app.go(Route.Coll(Keys.TOP)) })
             lib.genres.entries.sortedByDescending { it.value.size }.filter { it.value.size >= 2 }.take(14).forEach { (g, list) ->
@@ -285,36 +296,72 @@ private fun ExploreGrid(bottom: androidx.compose.ui.unit.Dp) {
         }
     }
     var genres by remember { mutableStateOf<List<mx.atvsonar.app.online.DzGenre>>(emptyList()) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { genres = runCatching { mx.atvsonar.app.online.DeezerCatalog.genres() }.getOrDefault(emptyList()) }
+    var releases by remember { mutableStateOf<List<mx.atvsonar.app.online.DzAlbum>>(emptyList()) }
     val connected by mx.atvsonar.app.data.Net.online.collectAsState()
-    val onlineTiles = if (!connected) emptyList() else buildList {
+    androidx.compose.runtime.LaunchedEffect(connected) {
+        if (!connected) return@LaunchedEffect
+        if (genres.isEmpty()) genres = runCatching { mx.atvsonar.app.online.DeezerCatalog.genres() }.getOrDefault(emptyList())
+        if (releases.isEmpty()) releases = runCatching { mx.atvsonar.app.online.DeezerCatalog.newReleases() }.getOrDefault(emptyList())
+    }
+    val genreTiles = if (!connected) emptyList() else buildList {
         add(Tile("Top México", Color(0xFF0D72EA), null) { app.go(Route.OnlineList("topmx", "Top México")) })
         add(Tile("Top Global", Color(0xFF477D95), null) { app.go(Route.OnlineList("topglobal", "Top Global")) })
-        genres.forEach { g -> add(Tile(g.name, seedColor("g" + g.name), null) { app.go(Route.OnlineList("genre:${g.id}|${g.name}", g.name)) }) }
+        genres.forEach { g -> add(Tile(g.name, seedColor("g" + g.name), null, g.picture) { app.go(Route.OnlineList("genre:${g.id}|${g.name}", g.name)) }) }
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
-        if (onlineTiles.isNotEmpty()) item { Text("Explorar en línea", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)) }
-        items(onlineTiles.chunked(2).size) { i ->
-            val row = onlineTiles.chunked(2)[i]
+    val moodTiles = MOODS.map { m -> Tile(m.name, m.colors[0], null, null, m.colors) { app.go(Route.OnlineList("mood:${m.query}|${m.name}", m.name)) } }
+
+    fun androidx.compose.foundation.lazy.LazyListScope.grid(list: List<Tile>, prefix: String) {
+        val rows = list.chunked(2)
+        items(rows.size, key = { "$prefix$it" }) { i ->
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { t -> ExploreTile(t, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                rows[i].forEach { t -> ExploreTile(t, Modifier.weight(1f)) }
+                if (rows[i].size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        item { Text("Tu biblioteca", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp)) }
-        items(tiles.chunked(2).size) { i ->
-            val row = tiles.chunked(2)[i]
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { t -> ExploreTile(t, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    }
+
+    LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Todo", "Géneros", "Estados de ánimo").forEachIndexed { i, t -> Pill(t, tab == i, { tab = i }) }
             }
+        }
+        if (!connected && tab != 0) item {
+            Text("Sin conexión: esta sección necesita internet.", color = C.Sub, modifier = Modifier.padding(16.dp))
+        }
+        when (tab) {
+            0 -> {
+                if (connected && releases.isNotEmpty()) {
+                    item { SectionTitle("Novedades") }
+                    item {
+                        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(releases.take(20), key = { it.id }) { a -> AlbumCard(a, { app.go(Route.OnlineAlbum(a.id, a.title)) }) }
+                        }
+                    }
+                }
+                if (genreTiles.isNotEmpty()) {
+                    item { SectionTitle("Géneros", action = "Ver todo") { tab = 1 } }
+                    grid(genreTiles.take(6), "g")
+                    item { SectionTitle("Estados de ánimo", action = "Ver todo") { tab = 2 } }
+                    grid(moodTiles.take(4), "m")
+                }
+                item { SectionTitle("Tu biblioteca") }
+                grid(tiles, "l")
+            }
+            1 -> grid(genreTiles, "g")
+            2 -> if (connected) grid(moodTiles, "m")
         }
     }
 }
 
 @Composable
 private fun ExploreTile(t: Tile, modifier: Modifier) {
-    Box(modifier.height(100.dp).clip(RoundedCornerShape(8.dp)).background(t.color).clickable(onClick = t.onClick)) {
+    Box(
+        modifier.height(100.dp).clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(t.colors ?: listOf(t.color, t.color.copy(red = t.color.red * .55f, green = t.color.green * .55f, blue = t.color.blue * .55f))))
+            .clickable(onClick = t.onClick),
+    ) {
+        if (t.picture != null) RemoteImage(t.picture, 74.dp, Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 8.dp).rotate(22f), shape = RoundedCornerShape(6.dp), seed = t.title)
         Text(
             t.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 20.sp, maxLines = 2,
             modifier = Modifier.padding(12.dp).fillMaxWidth(0.7f),

@@ -58,9 +58,9 @@ object Innertube {
         parseItems(response)
     }
 
-    /** Filtros de búsqueda de YouTube Music: solo canciones / solo videos. */
-    private const val FILTER_SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
-    private const val FILTER_VIDEOS = "EgWKAQIQAWoKEAkQChAFEAMQBA=="
+    /** Filtros de búsqueda de YouTube Music: solo canciones / solo videos (se pueden cambiar en remoto). */
+    private val FILTER_SONGS get() = RemoteConfig.filterSongs
+    private val FILTER_VIDEOS get() = RemoteConfig.filterVideos
 
     suspend fun searchCandidates(query: String, videos: Boolean = false): List<YtCandidate> = withContext(Dispatchers.IO) {
         val q = query.trim()
@@ -151,7 +151,8 @@ object Innertube {
                 .put("platform", "DESKTOP")
         )
         payload.put("context", context)
-        val url = URL("$HOST/youtubei/v1/$endpoint?key=${config.first}&prettyPrint=false")
+        val keyParam = if (config.first.isBlank()) "" else "key=${config.first}&"
+        val url = URL("$HOST/youtubei/v1/$endpoint?${keyParam}prettyPrint=false")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -188,7 +189,7 @@ object Innertube {
     private fun config(): Pair<String, String> {
         val cachedKey = apiKey
         val cachedVersion = clientVersion
-        if (!cachedKey.isNullOrBlank() && !cachedVersion.isNullOrBlank()) return cachedKey to cachedVersion
+        if (cachedKey != null && !cachedVersion.isNullOrBlank()) return cachedKey to cachedVersion
         val html = try {
             val c = (URL("$HOST/").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12_000
@@ -199,6 +200,9 @@ object Innertube {
             try { c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } }
             finally { c.disconnect() }
         } catch (e: Exception) {
+            // respaldo: los valores del archivo remoto de GitHub
+            val v = RemoteConfig.clientVersion
+            if (!v.isNullOrBlank()) { val k = RemoteConfig.apiKey.orEmpty(); apiKey = k; clientVersion = v; return k to v }
             throw InnertubeException("No se pudo cargar la configuración del servicio en línea.", e)
         }
         val key = Regex("\\\"INNERTUBE_API_KEY\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(html)?.groupValues?.get(1)
@@ -206,6 +210,8 @@ object Innertube {
             .find(html)?.groupValues?.get(1)
             ?: Regex("\\\"INNERTUBE_CONTEXT_CLIENT_VERSION\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(html)?.groupValues?.get(1)
         if (key.isNullOrBlank() || version.isNullOrBlank()) {
+            val v = RemoteConfig.clientVersion
+            if (!v.isNullOrBlank()) { val k = RemoteConfig.apiKey.orEmpty(); apiKey = k; clientVersion = v; return k to v }
             throw InnertubeException("No se encontró la configuración del servicio en línea. La página pudo cambiar.")
         }
         apiKey = key

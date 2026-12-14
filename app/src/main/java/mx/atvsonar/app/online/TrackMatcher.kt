@@ -86,14 +86,14 @@ object TrackMatcher {
      */
     suspend fun find(target: MatchTarget): MatchResult {
         val q = listOf(target.artist, target.title).filter { it.isNotBlank() }.joinToString(" ")
-        val songs = runCatching { mx.atvsonar.app.data.Innertube.searchCandidates(q, videos = false) }.getOrElse { emptyList() }
+        val songs = runCatching { OnlineSearch.candidates(q, videos = false) }.getOrElse { emptyList() }
         val first = rank(target, songs)
         if (first.confident) return first
-        val videos = runCatching { mx.atvsonar.app.data.Innertube.searchCandidates(q, videos = true) }.getOrElse { emptyList() }
+        val videos = runCatching { OnlineSearch.candidates(q, videos = true) }.getOrElse { emptyList() }
         val all = rank(target, songs + videos)
-        if (all.ranked.isEmpty() && songs.isEmpty()) {
-            // Si las dos búsquedas fallaron, que se vea el error real
-            mx.atvsonar.app.data.Innertube.searchCandidates(q, videos = false)
+        if (all.ranked.isEmpty() && songs.isEmpty() && OnlineSearch.lastError != null) {
+            // si todo falló, que se vea el error real
+            throw IllegalStateException(OnlineSearch.lastError)
         }
         return all
     }

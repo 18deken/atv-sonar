@@ -313,6 +313,7 @@ object PlayerConn {
     }
     fun jumpTo(index: Int) { controller?.let { it.seekTo(index, 0); it.play() } }
     fun removeAt(index: Int) { controller?.removeMediaItem(index) }
+    fun move(from: Int, to: Int) { if (from != to) controller?.moveMediaItem(from, to) }
     fun moveToNext(index: Int) {
         val c = controller ?: return
         val target = c.currentMediaItemIndex + if (index > c.currentMediaItemIndex) 1 else 0

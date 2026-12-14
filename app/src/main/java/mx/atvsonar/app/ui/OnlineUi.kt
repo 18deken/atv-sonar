@@ -1,5 +1,23 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+
+import androidx.compose.material.icons.rounded.Share
+
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+
+import androidx.compose.material.icons.rounded.AddCircleOutline
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -433,12 +451,44 @@ private fun Loading(error: String?, retry: () -> Unit) {
 
 @Composable
 private fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit, extra: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        extra?.invoke()
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onShuffle) { Icon(Icons.Rounded.Shuffle, "Aleatorio", tint = C.Text, modifier = Modifier.size(28.dp)) }
-        Spacer(Modifier.width(8.dp))
-        PlayCircle(false, 56.dp, onClick = onPlay)
+    PlayShufflePills(onPlay, onShuffle)
+    if (extra != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.Center) { extra() }
+}
+
+/** Fila de íconos del álbum: + (guardar todo), compartir y más. */
+@Composable
+private fun AlbumActions(p: DzAlbumPage, ownedAll: Boolean, onArtist: (() -> Unit)?) {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lib = Snap.lib
+    var menu by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (ownedAll) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LikedBadge(size = 24.dp) }
+        else IconButton(onClick = {
+            if (saving) return@IconButton
+            val missing = p.tracks.filter { LocalMatch.find(it, lib) == null }
+            saving = true
+            app.say("Guardando ${missing.size} canciones · mira el avance en Biblioteca › Descargas")
+            scope.launch { try { missing.forEach { t -> runCatching { downloadOnline(ctx, app, t, null, t.title) } } } finally { saving = false } }
+        }) {
+            if (saving) CircularProgressIndicator(Modifier.size(22.dp), color = C.Accent, strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.AddCircleOutline, "Guardar álbum completo", tint = C.Text, modifier = Modifier.size(28.dp))
+        }
+        IconButton(onClick = { PlayerConn.addOnlineToQueue(p.tracks); app.say("Agregado a la fila") }) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Agregar a la fila", tint = C.Text, modifier = Modifier.size(28.dp))
+        }
+        IconButton(onClick = { shareOnline(ctx, p.album.title, p.album.artist) }) {
+            Icon(Icons.Rounded.Share, "Compartir", tint = C.Text, modifier = Modifier.size(24.dp))
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más opciones", tint = C.Text) }
+            DropdownMenu(menu, { menu = false }, containerColor = C.Sheet) {
+                DropdownMenuItem({ Text("Reproducir a continuación") }, { menu = false; PlayerConn.addOnlineToQueue(p.tracks, next = true); app.say("Sonará a continuación") })
+                if (onArtist != null) DropdownMenuItem({ Text("Ir al artista") }, { menu = false; onArtist() })
+            }
+        }
     }
 }
 
@@ -491,18 +541,23 @@ fun OnlineAlbumScreen(id: Long, title: String, localAlbumId: Long? = null) {
         LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RemoteImage(p.album.coverBig ?: p.album.cover, 220.dp, shape = RoundedCornerShape(6.dp), placeholder = Icons.Rounded.Album, seed = p.album.title)
-                    Spacer(Modifier.height(14.dp))
-                    Text(p.album.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    RemoteImage(p.album.coverBig ?: p.album.cover, 260.dp, shape = RoundedCornerShape(12.dp), placeholder = Icons.Rounded.Album, seed = p.album.title)
+                    Spacer(Modifier.height(16.dp))
+                    Text(p.album.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     val artistId = p.tracks.firstOrNull()?.artistId ?: 0
-                    Text(p.album.artist, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(enabled = artistId > 0) { app.go(Route.OnlineArtist(artistId, p.album.artist)) }.padding(4.dp))
                     Text(
-                        listOf(p.album.type.replaceFirstChar { it.uppercase() }.let { if (it == "Album") "Álbum" else it }, p.releaseDate.take(4), p.genre, "${p.tracks.size} canciones")
+                        listOf(p.album.artist, p.album.type.replaceFirstChar { it.uppercase() }.let { if (it == "Album" || it.isBlank()) "Álbum" else it }, p.releaseDate.take(4))
                             .filter { it.isNotBlank() }.joinToString(" · "),
-                        color = C.Sub, fontSize = 13.sp,
+                        color = C.Sub, fontSize = 14.sp,
+                        modifier = Modifier.clickable(enabled = artistId > 0) { app.go(Route.OnlineArtist(artistId, p.album.artist)) }.padding(4.dp),
                     )
+                    Text(listOf(p.genre, "${p.tracks.size} canciones").filter { it.isNotBlank() }.joinToString(" · "), color = C.Dim, fontSize = 12.sp)
                     if (ownedCount > 0 && ownedCount >= p.tracks.size) { Spacer(Modifier.height(8.dp)); DownloadedChip() }
                 }
+            }
+            item {
+                val artistId = p.tracks.firstOrNull()?.artistId ?: 0
+                AlbumActions(p, ownedCount > 0 && ownedCount >= p.tracks.size, if (artistId > 0) ({ app.go(Route.OnlineArtist(artistId, p.album.artist)) }) else null)
             }
             val localAlbum = localId?.let { lib.albumById[it] }
             if (localAlbum != null) item {
@@ -556,13 +611,30 @@ fun OnlineArtistScreen(id: Long, name: String, localName: String? = null) {
         }
         if (p == null) { Loading(error, retry); return@Column }
         val label = p.artist.name
+        var tab by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableIntStateOf(0) }
+        val albums = p.albums.filter { it.type == "album" || it.type.isBlank() }
+        val singles = p.albums - albums.toSet()
+        val latest = remember(p) { p.albums.maxByOrNull { it.released.ifBlank { it.year } } }
         LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
             item {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RemoteImage(p.artist.picture, 170.dp, shape = CircleShape, placeholder = Icons.Rounded.Person, seed = p.artist.name)
-                    Spacer(Modifier.height(12.dp))
-                    Text(p.artist.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    if (p.artist.fans > 0) Text(fmtFans(p.artist.fans), color = C.Sub, fontSize = 13.sp)
+                // portada ancha con la foto redonda encima, como en el diseño
+                Box(Modifier.fillMaxWidth().height(250.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        RemoteImage(p.artist.picture, maxWidth, Modifier.align(Alignment.Center).graphicsLayer { alpha = .55f }, shape = RoundedCornerShape(0.dp), seed = p.artist.name)
+                    }
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, C.AccentDark.copy(alpha = .25f), C.Bg))))
+                    Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RemoteImage(p.artist.picture, 88.dp, Modifier.border(2.dp, C.Accent, CircleShape), shape = CircleShape, placeholder = Icons.Rounded.Person, seed = p.artist.name)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(p.artist.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOf("Artista", "${p.albums.size} lanzamientos", "${p.top.size} canciones").joinToString(" · "),
+                                color = C.Sub, fontSize = 13.sp,
+                            )
+                            if (p.artist.fans > 0) Text(fmtFans(p.artist.fans), color = C.Dim, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
             item {
@@ -571,6 +643,55 @@ fun OnlineArtistScreen(id: Long, name: String, localName: String? = null) {
                     { PlayerConn.playOnline(p.top, -1, label, "oar:$id", shuffle = true) },
                 ) {
                     OutlineButton("Mix del artista", { app.go(Route.OnlineList("mix:$id", "Mix de ${p.artist.name}")) })
+                }
+            }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Inicio", "Álbumes", "Canciones", "Parecidos").forEachIndexed { i, t -> Pill(t, tab == i, { tab = i }) }
+                }
+            }
+            if (tab == 1) {
+                val rows = p.albums.chunked(2)
+                items(rows.size, key = { "ab$it" }) { i ->
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        rows[i].forEach { a -> Box(Modifier.weight(1f)) { AlbumCard(a, { app.go(Route.OnlineAlbum(a.id, a.title)) }, width = 170.dp) } }
+                        if (rows[i].size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                return@LazyColumn
+            }
+            if (tab == 2) {
+                itemsIndexed(p.top, key = { _, t -> "all" + t.id }) { i, t -> OnlineTrackRow(t, i + 1, { app.playOnline(scope, p.top, i, label, "oar:$id") }) }
+                return@LazyColumn
+            }
+            if (tab == 3) {
+                val rel = related.orEmpty()
+                if (rel.isEmpty()) item { Text("Sin artistas parecidos por ahora.", color = C.Sub, modifier = Modifier.padding(16.dp)) }
+                val rows = rel.chunked(3)
+                items(rows.size, key = { "rl$it" }) { i ->
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows[i].forEach { a -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ArtistCircle(a, { app.go(Route.OnlineArtist(a.id, a.name)) }, width = 104.dp) } }
+                        repeat(3 - rows[i].size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                return@LazyColumn
+            }
+            if (latest != null) {
+                item { SectionTitle("Último lanzamiento") }
+                item {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Card)
+                            .clickable { app.go(Route.OnlineAlbum(latest.id, latest.title)) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RemoteImage(latest.coverBig ?: latest.cover, 72.dp, shape = RoundedCornerShape(8.dp), seed = latest.title)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(latest.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(latest.released.ifBlank { latest.year }, latest.type.replaceFirstChar { it.uppercase() }.let { if (it == "Album") "Álbum" else it }).filter { it.isNotBlank() }.joinToString(" · "), color = C.Sub, fontSize = 13.sp)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                    }
                 }
             }
             if (p.top.isNotEmpty()) {
@@ -590,8 +711,6 @@ fun OnlineArtistScreen(id: Long, name: String, localName: String? = null) {
                 val localAlbums = local.albums.mapNotNull { mx.atvsonar.app.data.Collections.resolve(mx.atvsonar.app.data.Keys.album(it.id), lib, store) }
                 if (localAlbums.size > 0) item { CardRow(localAlbums) }
             }
-            val albums = p.albums.filter { it.type == "album" || it.type.isBlank() }
-            val singles = p.albums - albums.toSet()
             if (albums.isNotEmpty()) {
                 item { SectionTitle("Álbumes") }
                 item { CardStrip(albums, { "a" + it.id }) { a -> AlbumCard(a, { app.go(Route.OnlineAlbum(a.id, a.title)) }) } }

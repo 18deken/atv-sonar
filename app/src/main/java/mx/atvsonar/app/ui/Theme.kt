@@ -10,13 +10,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object C {
-    val Accent = Color(0xFFFF7A00)
+    val Accent = Color(0xFFFF6A00)
     val AccentDark = Color(0xFFB34700)
-    val Bg = Color(0xFF121212)
+    val Bg = Color(0xFF0B0B0D)
     val Black = Color(0xFF000000)
-    val Card = Color(0xFF242424)
-    val CardHi = Color(0xFF2E2E2E)
-    val Sheet = Color(0xFF282828)
+    val Card = Color(0xFF17171A)
+    val CardHi = Color(0xFF232327)
+    val Sheet = Color(0xFF1B1B1F)
     val Text = Color(0xFFFFFFFF)
     val Sub = Color(0xFFB3B3B3)
     val Dim = Color(0xFF7A7A7A)

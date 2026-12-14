@@ -1,5 +1,21 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,6 +111,18 @@ private fun SettingRow(icon: ImageVector, title: String, sub: String? = null, on
     }
 }
 
+private data class SettingsGroup(val key: String, val icon: ImageVector, val title: String, val sub: String)
+
+private val GROUPS = listOf(
+    SettingsGroup("lib", Icons.Rounded.LibraryMusic, "Biblioteca", "Carpetas, escaneo y audios cortos"),
+    SettingsGroup("play", Icons.Rounded.PlayCircleOutline, "Reproducción", "Continuar al terminar y precarga"),
+    SettingsGroup("dl", Icons.Rounded.Download, "Descargas", "Administrador, ubicación y caché"),
+    SettingsGroup("tags", Icons.Rounded.Sell, "Etiquetas y fotos", "Completar datos y fotos de artistas"),
+    SettingsGroup("lyrics", Icons.Rounded.Lyrics, "Letras", "Fuentes y sincronización"),
+    SettingsGroup("status", Icons.Rounded.Sensors, "Estado de los servicios", "Catálogo, búsqueda en línea y motor"),
+    SettingsGroup("about", Icons.Rounded.Info, "Acerca de", "SONAR · v${BuildConfig.VERSION_NAME}"),
+)
+
 @Composable
 fun SettingsScreen() {
     val app = LocalApp.current
@@ -102,67 +130,137 @@ fun SettingsScreen() {
     val lib by Library.state.collectAsState()
     val store by Store.data.collectAsState()
     val bottom = LocalBottomPad.current
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Ajustes", { app.back() })
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
+    val group = GROUPS.firstOrNull { it.key == section }
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(C.AccentDark.copy(alpha = .18f), Color.Transparent), endY = 600f))) {
+        TopBar(group?.title ?: "Ajustes", { if (section != null) section = null else app.back() })
         LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
-            item { Header("Biblioteca") }
-            item {
-                val where = if (store.scanAll) "Todo el teléfono" else "${store.includes.size} ${if (store.includes.size == 1) "carpeta elegida" else "carpetas elegidas"}"
-                val ex = if (store.excludes.isEmpty()) "" else " · ${store.excludes.size} excluidas"
-                SettingRow(Icons.Rounded.Folder, "Carpetas de música", where + ex, { app.go(Route.Folders) }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+            when (section) {
+                null -> item {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(C.Card)) {
+                        GROUPS.forEachIndexed { i, g ->
+                            SettingRow(g.icon, g.title, g.sub, { section = g.key }) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                            }
+                            if (i < GROUPS.lastIndex) HorizontalDivider(Modifier.padding(start = 56.dp), color = Color.White.copy(alpha = .06f))
+                        }
+                    }
+                }
+                "lib" -> {
+                    item {
+                        val where = if (store.scanAll) "Todo el teléfono" else "${store.includes.size} ${if (store.includes.size == 1) "carpeta elegida" else "carpetas elegidas"}"
+                        val ex = if (store.excludes.isEmpty()) "" else " · ${store.excludes.size} excluidas"
+                        SettingRow(Icons.Rounded.Folder, "Carpetas de música", where + ex, { app.go(Route.Folders) }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                        }
+                    }
+                    item {
+                        SettingRow(Icons.Rounded.Timer, "Ignorar audios cortos", "Oculta audios de menos de 30 segundos (notas de voz, tonos)", { Store.setMinDuration(if (store.minDurationSec > 0) 0 else 30) }) {
+                            AccentSwitch(store.minDurationSec > 0) { Store.setMinDuration(if (it) 30 else 0) }
+                        }
+                    }
+                    item {
+                        SettingRow(
+                            Icons.Rounded.Refresh, "Volver a escanear",
+                            if (lib.scanning) "Escaneando…" else "${lib.songs.size} canciones · ${lib.albums.size} álbumes · ${lib.artists.size} artistas",
+                            { Library.rescan(ctx); mx.atvsonar.app.data.ArtLoader.clearMisses(); app.say("Escaneando tu música…") },
+                        )
+                    }
+                }
+                "play" -> {
+                    item {
+                        SettingRow(Icons.Rounded.Shuffle, "Al terminar, seguir con música al azar", "Cuando se acaba la fila, agrega canciones al azar (o el radio del artista si era en línea)", { Store.setAutoplayRandom(!store.autoplayRandom) }) {
+                            AccentSwitch(store.autoplayRandom) { Store.setAutoplayRandom(it) }
+                        }
+                    }
+                    item {
+                        SettingRow(Icons.Rounded.SignalCellularAlt, "Precargar con datos móviles", "Guarda en caché hasta 10 canciones siguientes de la fila también sin Wi-Fi (unos 4 MB por canción)", { Store.setPrecacheOnData(!store.precacheOnData) }) {
+                            AccentSwitch(store.precacheOnData) { Store.setPrecacheOnData(it) }
+                        }
+                    }
+                }
+                "dl" -> {
+                    item {
+                        SettingRow(Icons.Rounded.Download, "Administrador de descargas", "Progreso, errores y reintentos", { app.go(Route.Downloads) }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                        }
+                    }
+                    item { SettingRow(Icons.Rounded.Folder, "Ubicación", "Música/Sonar/Online (MP3 con datos y portada)") }
+                    item {
+                        SettingRow(Icons.Rounded.Storage, "Caché de audio en línea", "Hasta 1 GB · se borra sola lo más viejo")
+                    }
+                }
+                "tags" -> {
+                    item { TagSettings() }
+                    item {
+                        SettingRow(Icons.Rounded.AutoFixHigh, "Completar canciones sin datos", "Busca título, artista, álbum y portada para las canciones que no tienen etiquetas", { app.go(Route.AutoTag(KEY_UNTAGGED)) }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
+                        }
+                    }
+                    item {
+                        SettingRow(Icons.Rounded.Person, "Fotos de artistas", "Descarga la foto de cada artista (Spotify o Deezer)", { Store.setArtistPhotos(!store.artistPhotos) }) {
+                            AccentSwitch(store.artistPhotos) { Store.setArtistPhotos(it) }
+                        }
+                    }
+                    if (store.artistPhotos) item { AllArtistPhotosRow() }
+                }
+                "lyrics" -> item { LyricsSettings() }
+                "status" -> item { ServiceStatus() }
+                "about" -> item {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        LogoAtv(height = 72.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text("SONAR · por ATV", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Versión ${BuildConfig.VERSION_NAME}", color = C.Sub, fontSize = 13.sp)
+                        Text("Tu música. Tu espacio. Tu sonido.", color = C.Sub, fontSize = 13.sp)
+                        Text("github.com/18deken/atv-sonar", color = C.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)
+                            .clickable { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/18deken/atv-sonar"))) } })
+                    }
                 }
             }
-            item {
-                SettingRow(Icons.Rounded.Timer, "Ignorar audios cortos", "Oculta audios de menos de 30 segundos (notas de voz, tonos)", { Store.setMinDuration(if (store.minDurationSec > 0) 0 else 30) }) {
-                    AccentSwitch(store.minDurationSec > 0) { Store.setMinDuration(if (it) 30 else 0) }
-                }
-            }
-            item {
-                SettingRow(
-                    Icons.Rounded.Refresh, "Volver a escanear",
-                    if (lib.scanning) "Escaneando…" else "${lib.songs.size} canciones · ${lib.albums.size} álbumes · ${lib.artists.size} artistas",
-                    { Library.rescan(ctx); mx.atvsonar.app.data.ArtLoader.clearMisses(); app.say("Escaneando tu música…") },
-                )
-            }
-            item { Header("Reproducción") }
-            item {
-                SettingRow(Icons.Rounded.Shuffle, "Al terminar, seguir con música al azar", "Cuando se acaba la fila, agrega canciones al azar de toda tu biblioteca", { Store.setAutoplayRandom(!store.autoplayRandom) }) {
-                    AccentSwitch(store.autoplayRandom) { Store.setAutoplayRandom(it) }
-                }
-            }
-            item {
-                SettingRow(Icons.Rounded.SignalCellularAlt, "Precargar con datos móviles", "Guarda en caché hasta 10 canciones siguientes de la fila también sin Wi-Fi (unos 4 MB por canción)", { Store.setPrecacheOnData(!store.precacheOnData) }) {
-                    AccentSwitch(store.precacheOnData) { Store.setPrecacheOnData(it) }
-                }
-            }
-            item { Header("Etiquetas") }
-            item { TagSettings() }
-            item {
-                SettingRow(Icons.Rounded.AutoFixHigh, "Completar canciones sin datos", "Busca título, artista, álbum y portada para las canciones que no tienen etiquetas", { app.go(Route.AutoTag(KEY_UNTAGGED)) }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = C.Sub)
-                }
-            }
-            item {
-                SettingRow(Icons.Rounded.Person, "Fotos de artistas", "Descarga la foto de cada artista (Spotify o Deezer)", { Store.setArtistPhotos(!store.artistPhotos) }) {
-                    AccentSwitch(store.artistPhotos) { Store.setArtistPhotos(it) }
-                }
-            }
-            if (store.artistPhotos) item { AllArtistPhotosRow() }
-            item { Header("Letras") }
-            item { LyricsSettings() }
-            item { Header("Acerca de") }
-            item {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    LogoAtv(height = 44.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("SONAR · por ATV", fontWeight = FontWeight.Bold)
-                    Text("Versión ${BuildConfig.VERSION_NAME}", color = C.Sub, fontSize = 13.sp)
-                    Text("Tu música. Tu espacio. Tu sonido.", color = C.Sub, fontSize = 13.sp)
-                    Text("github.com/18deken/atv-sonar", color = C.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)
-                        .clickable { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/18deken/atv-sonar"))) } })
-                }
-            }
+        }
+    }
+}
+
+/** Estado de los servicios en línea: qué responde y con qué versión. */
+@Composable
+private fun ServiceStatus() {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val online by mx.atvsonar.app.data.Net.online.collectAsState()
+    val engine by mx.atvsonar.app.online.YtDlpRuntime.state.collectAsState()
+    var deezer by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    suspend fun check() {
+        checking = true
+        deezer = runCatching { mx.atvsonar.app.online.DeezerCatalog.chart(0); "✓ Responde" }.getOrElse { "✗ ${it.message?.take(80)}" }
+        search = runCatching {
+            val r = mx.atvsonar.app.online.OnlineSearch.candidates("Queen Bohemian Rhapsody", videos = false)
+            if (r.isNotEmpty()) "✓ Responde (${mx.atvsonar.app.online.OnlineSearch.lastSource})" else "✗ Sin resultados"
+        }.getOrElse { "✗ ${it.message?.take(80)}" }
+        checking = false
+    }
+    androidx.compose.runtime.LaunchedEffect(online) { if (online) check() }
+    Column {
+        if (!online) SettingRow(Icons.Rounded.CloudOff, "Sin conexión", "Conéctate a internet para revisar los servicios")
+        mx.atvsonar.app.data.RemoteConfig.notice?.let { SettingRow(Icons.Rounded.Info, "Aviso", it) }
+        SettingRow(Icons.Rounded.Album, "Catálogo (Deezer)", deezer ?: if (checking) "Revisando…" else "—")
+        SettingRow(Icons.Rounded.Search, "Búsqueda en línea", search ?: if (checking) "Revisando…" else "—")
+        SettingRow(
+            Icons.Rounded.Sensors, "Innertube",
+            when {
+                !mx.atvsonar.app.data.RemoteConfig.innertubeEnabled -> "Desactivado en remoto · se usa yt-dlp"
+                mx.atvsonar.app.online.OnlineSearch.innertubePaused() -> "En pausa por fallas · se usa yt-dlp unos minutos"
+                else -> "Activo · yt-dlp de respaldo"
+            },
+        )
+        SettingRow(Icons.Rounded.Memory, "Motor yt-dlp", engine.message ?: engine.version?.let { "Versión $it · canal ${mx.atvsonar.app.data.RemoteConfig.ytdlpChannel}" } ?: "Se prepara al primer uso")
+        SettingRow(Icons.Rounded.CloudSync, "Ajustes remotos", "Cargados de: ${mx.atvsonar.app.data.RemoteConfig.loadedFrom}")
+        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+            if (checking) CircularProgressIndicator(Modifier.size(26.dp), color = C.Accent)
+            else OutlineButton("Comprobar de nuevo", { scope.launch { runCatching { mx.atvsonar.app.data.RemoteConfig.load(ctx) }; check() } })
         }
     }
 }

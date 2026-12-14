@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -128,6 +130,7 @@ class MainActivity : ComponentActivity() {
                 else {
                     LaunchedEffect(Unit) { Library.start(this@MainActivity); PlayerConn.connect(this@MainActivity); mx.atvsonar.app.online.YtDlpRuntime.warmUp(this@MainActivity); mx.atvsonar.app.playback.OnlineResolver.init(this@MainActivity); mx.atvsonar.app.online.LikeSync.start(this@MainActivity); mx.atvsonar.app.data.Net.start(this@MainActivity)
                     mx.atvsonar.app.ui.RemoteImages.init(this@MainActivity)
+                    runCatching { mx.atvsonar.app.data.RemoteConfig.load(this@MainActivity) }
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { mx.atvsonar.app.ui.RemoteImages.trim() }
                     runCatching { mx.atvsonar.app.data.Covers.migrate(this@MainActivity) }
                     mx.atvsonar.app.ui.Snap.run(this@MainActivity) }
@@ -235,16 +238,14 @@ private fun AppRoot() {
             // degradado + barra inferior
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 if (hasMini) MiniPlayer(Modifier.padding(bottom = 4.dp))
-                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Black)))) {
+                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(C.Bg.copy(alpha = .85f), C.Bg)))) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                         NavItem("Inicio", Icons.Rounded.Home, Icons.Outlined.Home, app.tab == 0, Modifier.weight(1f)) { app.selectTab(0) }
-                        NavItem("Buscar", Icons.Rounded.Search, Icons.Rounded.Search, app.tab == 1, Modifier.weight(1f)) { app.selectTab(1) }
-                        NavItem("Tu biblioteca", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, app.tab == 2, Modifier.weight(1f)) { app.selectTab(2) }
+                        NavItem("Explorar", Icons.Rounded.Explore, Icons.Outlined.Explore, app.tab == 1, Modifier.weight(1f)) { app.selectTab(1) }
                         NavItem(
-                            if (activeDownloads > 0) "Descargas ($activeDownloads)" else "Descargas",
-                            Icons.Rounded.Download, Icons.Outlined.Download, app.tab == 3, Modifier.weight(1f),
-                        ) { app.selectTab(3) }
-                        NavItem("Crear", Icons.Rounded.Add, Icons.Rounded.Add, false, Modifier.weight(1f)) { app.createSheet = true }
+                            if (activeDownloads > 0) "Biblioteca ·$activeDownloads" else "Biblioteca",
+                            Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, app.tab == 2, Modifier.weight(1f),
+                        ) { app.selectTab(2) }
                     }
                 }
             }
@@ -305,8 +306,8 @@ private fun NavItem(label: String, on: ImageVector, off: ImageVector, selected: 
         modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(if (selected) on else off, null, tint = if (selected) Color.White else C.Sub, modifier = Modifier.size(26.dp))
+        Icon(if (selected) on else off, null, tint = if (selected) C.Accent else C.Sub, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(3.dp))
-        Text(label, fontSize = 11.sp, color = if (selected) Color.White else C.Sub, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, fontSize = 11.sp, color = if (selected) C.Accent else C.Sub, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

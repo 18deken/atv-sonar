@@ -1,5 +1,15 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.lazy.itemsIndexed
+
+import androidx.compose.ui.zIndex
+
+import androidx.compose.foundation.gestures.detectDragGestures
+
+import androidx.compose.material.icons.rounded.DragHandle
+
 import kotlinx.coroutines.launch
 
 import mx.atvsonar.app.playback.remoteVideoId
@@ -239,6 +249,7 @@ fun PlayerScreen() {
     val pos = rememberPosition()
     var seeking by remember { mutableStateOf<Float?>(null) }
     var drag by remember { mutableFloatStateOf(0f) }
+    var tab by remember { mutableStateOf(0) }
     val ctxKind = when {
         ui.contextKey.startsWith("album:") -> "Reproduciendo desde álbum"
         ui.contextKey.startsWith("artist:") -> "Reproduciendo desde artista"
@@ -259,7 +270,9 @@ fun PlayerScreen() {
                 }
                 IconButton(onClick = { app.menu = MenuReq(song, ui.contextKey) }) { Icon(Icons.Rounded.MoreVert, "Más opciones") }
             }
-            Spacer(Modifier.height(28.dp))
+            PlayerTabs(tab) { i -> if (i == 1) app.lyricsOpen = true else tab = i }
+            if (tab == 2) { SimilarTracks(song); return@Column }
+            Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.padding(horizontal = 24.dp).fillMaxWidth().aspectRatio(1f)
                     .pointerInput(Unit) {
@@ -313,10 +326,10 @@ fun PlayerScreen() {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 ToggleIcon(Icons.Rounded.Shuffle, "Aleatorio", ui.shuffle) { PlayerConn.toggleShuffle() }
                 IconButton(onClick = { PlayerConn.previous() }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Anterior", modifier = Modifier.size(44.dp)) }
-                Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).clickable { PlayerConn.toggle() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(72.dp).shadow(18.dp, CircleShape, ambientColor = C.Accent, spotColor = C.Accent).clip(CircleShape).background(C.Accent).clickable { PlayerConn.toggle() }, contentAlignment = Alignment.Center) {
                     if (stream.status == StreamStatus.SEARCHING || stream.status == StreamStatus.LOADING)
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(34.dp), color = Color.Black, strokeWidth = 3.dp)
-                    else Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pausar" else "Reproducir", tint = Color.Black, modifier = Modifier.size(42.dp))
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp)
+                    else Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pausar" else "Reproducir", tint = Color.White, modifier = Modifier.size(42.dp))
                 }
                 IconButton(onClick = { PlayerConn.next() }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Siguiente", modifier = Modifier.size(44.dp)) }
                 ToggleIcon(if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repetir", ui.repeat != Player.REPEAT_MODE_OFF) { PlayerConn.cycleRepeat() }
@@ -476,37 +489,128 @@ fun SeekBar(fraction: Float, onSeek: (Float) -> Unit, onSeekEnd: () -> Unit, mod
 fun QueueScreen() {
     val app = LocalApp.current
     val ui by PlayerConn.ui.collectAsState()
-    val lib by Library.state.collectAsState()
     val cur = ui.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rowPx = with(density) { 66.dp.toPx() }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { app.queueOpen = false }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás") }
-            Text("Fila", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            if (ui.upNextSongs.isNotEmpty()) Text("Borrar fila", color = C.Sub, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { PlayerConn.clearUpNext() }.padding(12.dp))
+            IconButton(onClick = { app.queueOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Cerrar", modifier = Modifier.size(30.dp)) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Reproduciendo desde", fontSize = 12.sp, color = C.Sub)
+                Text(ui.contextLabel.ifEmpty { "SONAR" }, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (ui.upNextSongs.isNotEmpty()) Text("Borrar", color = C.Sub, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { PlayerConn.clearUpNext() }.padding(12.dp))
+            else Spacer(Modifier.width(48.dp))
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (cur != null) {
-                item { Text("Reproduciendo ahora", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp)) }
-                item { SongRow(cur, onClick = { app.queueOpen = false }, contextKey = ui.contextKey) }
+            if (cur != null) item {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(C.Accent.copy(alpha = .14f)).clickable { app.queueOpen = false }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Art(cur, size = 52.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(cur.title, color = C.Accent, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(cur.artist, color = C.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (ui.isPlaying) Equalizer()
+                }
             }
             if (ui.upNextSongs.isNotEmpty()) {
                 item {
                     Text(
-                        "A continuación" + (if (ui.contextLabel.isNotEmpty()) " de: ${ui.contextLabel}" else "") + (if (ui.shuffle) " (aleatorio)" else ""),
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+                        "A continuación" + (if (ui.shuffle) " (aleatorio)" else ""),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
                     )
                 }
-                items(ui.upNextSongs, key = { "${it.first}-${it.second.id}" }) { (idx, s) ->
-                    SongRow(s, onClick = { PlayerConn.jumpTo(idx) }, trailing = {
+                val list = ui.upNextSongs
+                itemsIndexed(list, key = { _, it -> "${it.first}-${it.second.id}" }) { pos, (idx, s) ->
+                    var dy by remember { mutableFloatStateOf(0f) }
+                    Row(
+                        Modifier.fillMaxWidth().height(66.dp)
+                            .graphicsLayer { translationY = dy; shadowElevation = if (dy != 0f) 12f else 0f }
+                            .zIndex(if (dy != 0f) 1f else 0f)
+                            .background(if (dy != 0f) C.CardHi else Color.Transparent)
+                            .clickable { PlayerConn.jumpTo(idx) }.padding(start = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Art(s, size = 48.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.artist, color = C.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         if (s.isOnline) PrecacheMark(s)
-                        IconButton(onClick = { PlayerConn.removeAt(idx) }) { Icon(Icons.Rounded.Close, "Quitar de la fila", tint = C.Sub) }
-                    })
+                        IconButton(onClick = { PlayerConn.removeAt(idx) }) { Icon(Icons.Rounded.Close, "Quitar de la fila", tint = C.Sub, modifier = Modifier.size(20.dp)) }
+                        // asa para arrastrar y reordenar
+                        Box(
+                            Modifier.size(48.dp).pointerInput(idx) {
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        val steps = (dy / rowPx).roundToInt()
+                                        val target = (pos + steps).coerceIn(0, list.lastIndex)
+                                        dy = 0f
+                                        if (target != pos) PlayerConn.move(idx, list[target].first)
+                                    },
+                                    onDragCancel = { dy = 0f },
+                                ) { change, amount -> change.consume(); dy += amount.y }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.DragHandle, "Arrastrar para mover", tint = C.Sub) }
+                    }
                 }
             } else item { Text("No hay más canciones en la fila.", color = C.Sub, modifier = Modifier.padding(16.dp)) }
         }
     }
 }
 
+@Composable
+private fun PlayerTabs(selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        listOf("Reproducción", "Letra", "Similares").forEachIndexed { i, t ->
+            Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(i) }.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(t, fontSize = 14.sp, fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Medium, color = if (i == selected) Color.White else Color.White.copy(alpha = .6f))
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(50)).background(if (i == selected) C.Accent else Color.Transparent))
+            }
+        }
+    }
+}
+
+/** «Similares»: radio del artista que suena (en línea). */
+@Composable
+private fun SimilarTracks(song: Song) {
+    val app = LocalApp.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val online by mx.atvsonar.app.data.Net.online.collectAsState()
+    val artist = song.artists.first()
+    var tracks by remember(artist) { mutableStateOf<List<mx.atvsonar.app.online.DzTrack>?>(null) }
+    var error by remember(artist) { mutableStateOf<String?>(null) }
+    LaunchedEffect(artist, online) {
+        if (!online) return@LaunchedEffect
+        error = null
+        try {
+            val id = song.deezerId?.let { mx.atvsonar.app.online.DzRegistry.get(it) }?.artistId?.takeIf { it > 0 }
+                ?: mx.atvsonar.app.online.DeezerCatalog.artistIdFor(artist) ?: error("No encontramos al artista")
+            tracks = mx.atvsonar.app.online.DeezerCatalog.radio(id, artist).filter { it.title != song.title }.take(25)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Sin conexión" }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        when {
+            !online -> Text("Sin conexión: los similares necesitan internet.", color = C.Sub, modifier = Modifier.padding(24.dp))
+            error != null -> Text("No se pudieron cargar: $error", color = C.Sub, modifier = Modifier.padding(24.dp))
+            tracks == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(color = C.Accent) }
+            else -> {
+                val list = tracks!!
+                Text("Parecidas a «${song.title}»", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                list.forEachIndexed { i, t -> OnlineTrackRow(t, null, { app.playOnline(scope, list, i, "Similares a ${song.title}", "sim:${song.id}") }) }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
 
 /** «+» del reproductor para canciones online: descarga y agrega a Tus me gusta. */
 @Composable

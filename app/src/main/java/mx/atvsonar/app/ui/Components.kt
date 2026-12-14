@@ -1,5 +1,6 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.material.icons.rounded.PlayArrow
 import mx.atvsonar.app.playback.remoteVideoId
 
 import android.graphics.Bitmap
@@ -330,7 +331,7 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     Box(
         modifier.clip(RoundedCornerShape(50)).background(if (selected) C.Accent else C.CardHi)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-    ) { Text(text, color = if (selected) Color.Black else C.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(text, color = C.Text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium) }
 }
 
 /** Tarjeta vertical (álbum, playlist, artista) para filas horizontales. */
@@ -372,7 +373,30 @@ fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
         modifier.clip(RoundedCornerShape(50)).background(if (white) Color.White else C.Accent)
             .clickable(onClick = onClick).padding(horizontal = 28.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+    ) { Text(text, color = if (white) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+}
+
+/** Botones «Reproducir» (naranja) y «Aleatorio» (gris), lado a lado como en el diseño de SONAR. */
+@Composable
+fun PlayShufflePills(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(C.Accent).clickable(onClick = onPlay),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Reproducir", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
+        Row(
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(C.CardHi).clickable(onClick = onShuffle),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Shuffle, null, tint = C.Text, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Aleatorio", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
 }
 
 @Composable

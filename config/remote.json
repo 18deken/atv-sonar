@@ -1,0 +1,14 @@
+{
+  "_info": "Ajustes remotos de SONAR. La app los lee al abrir. Deja vacío lo que no quieras forzar.",
+  "innertube": {
+    "enabled": true,
+    "clientVersion": "1.20241127.01.00",
+    "apiKey": "",
+    "filterSongs": "EgWKAQIIAWoKEAkQBRAKEAMQBA==",
+    "filterVideos": "EgWKAQIQAWoKEAkQChAFEAMQBA=="
+  },
+  "ytdlp": {
+    "channel": "nightly"
+  },
+  "notice": ""
+}

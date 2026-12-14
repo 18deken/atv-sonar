@@ -1,5 +1,13 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
+import androidx.compose.material.icons.rounded.PlayArrow
+
+import androidx.compose.foundation.shape.CircleShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -62,7 +70,7 @@ fun HomeScreen() {
     val store by Store.data.collectAsState()
     val ui by PlayerConn.ui.collectAsState()
     var filter by rememberSaveable { mutableStateOf(0) }
-    val filters = listOf("Todas", "Canciones", "Álbumes", "Artistas", "Carpetas")
+    val filters = listOf("Inicio", "Canciones", "Álbumes", "Artistas", "Carpetas")
 
     val quick = remember(lib, store) {
         val keys = LinkedHashSet<String>()
@@ -124,14 +132,11 @@ fun HomeScreen() {
             if (!online) item { OfflineBanner() }
             when (filter) {
                 0 -> {
-                    if (quick.isNotEmpty()) item {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            quick.take(8).chunked(2).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    row.forEach { c -> QuickTile(c, ui.contextKey == c.key && ui.isPlaying, Modifier.weight(1f)) { app.go(Route.Coll(c.key)) } }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                                }
-                            }
+                    // tarjeta principal: tu mix del día
+                    feed.mixes.firstOrNull()?.let { m ->
+                        item(key = "hero") {
+                            MixHero(m, onOpen = { app.go(Route.OnlineList(m.key, m.title)) },
+                                onPlay = { PlayerConn.playOnline(m.tracks, -1, m.title, "ol:${m.key}", shuffle = true) })
                         }
                     }
                     if (lib.loaded && lib.songs.isEmpty()) item {
@@ -146,7 +151,7 @@ fun HomeScreen() {
                         }
                     }
                     if (recent.isNotEmpty()) {
-                        item { SectionTitle("Escuchado recientemente") }
+                        item { SectionTitle("Seguir escuchando") }
                         item {
                             CardStrip(recent, { it.song?.let { s -> "rl" + s.id } ?: ("ro" + it.track!!.id) }) { r ->
                                 if (r.song != null) SongCard(r.song) { PlayerConn.play(listOf(r.song), 0, "", "Escuchado recientemente") }
@@ -165,9 +170,25 @@ fun HomeScreen() {
                         Text("Sin conexión: no se pudieron cargar las recomendaciones. Toca para reintentar.", color = C.Sub, fontSize = 13.sp,
                             modifier = Modifier.fillMaxWidth().clickable { HomeFeedRepo.load(ctx, force = true) }.padding(16.dp))
                     }
-                    if (feed.mixes.isNotEmpty()) {
-                        item { SectionTitle("Tus mixes") }
-                        item { CardStrip(feed.mixes, { it.key }) { m -> OnlineListCard(m, { app.go(Route.OnlineList(m.key, m.title)) }) } }
+                    if (feed.mixes.size > 1) {
+                        item { SectionTitle("Mixes para ti") }
+                        item {
+                            val rest = feed.mixes.drop(1)
+                            CardStrip(rest, { it.key }) { m -> MixColorCard(m, rest.indexOf(m), { app.go(Route.OnlineList(m.key, m.title)) }) }
+                        }
+                    }
+                    if (quick.isNotEmpty()) {
+                        item { SectionTitle("Tus accesos") }
+                        item {
+                            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                quick.take(8).chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { c -> QuickTile(c, ui.contextKey == c.key && ui.isPlaying, Modifier.weight(1f)) { app.go(Route.Coll(c.key)) } }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                     }
                     feed.because?.let { b ->
                         item { SectionTitle(b.title, action = "Ver todo") { app.go(Route.OnlineList(b.key, b.title)) } }
@@ -281,13 +302,16 @@ private fun HomeHeader(onRefresh: () -> Unit) {
     val app = LocalApp.current
     val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val greet = when (h) { in 5..11 -> "Buenos días"; in 12..18 -> "Buenas tardes"; else -> "Buenas noches" }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LogoWide(Modifier.weight(1f).padding(end = 8.dp), height = 22.dp)
             IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "Actualizar recomendaciones", tint = C.Text) }
-            IconButton(onClick = { app.go(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Ajustes", tint = C.Text) }
+            // en el diseño va el avatar: aquí, Ajustes en un círculo
+            Box(Modifier.padding(end = 8.dp).size(36.dp).clip(CircleShape).background(C.CardHi).clickable { app.go(Route.Settings) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Settings, "Ajustes", tint = C.Text, modifier = Modifier.size(20.dp))
+            }
         }
-        Text(greet, style = MaterialTheme.typography.headlineMedium)
+        Text(greet, style = MaterialTheme.typography.titleMedium, color = C.Sub, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -341,5 +365,52 @@ fun OfflineBanner() {
         Icon(androidx.compose.material.icons.Icons.Rounded.CloudOff, null, tint = C.Sub, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Text("Sin conexión · mostrando solo tu música", color = C.Sub, fontSize = 13.sp)
+    }
+}
+
+
+/** «Tu mix del día»: tarjeta grande con la portada del mix y botón de play. */
+@Composable
+private fun MixHero(m: mx.atvsonar.app.online.OnlineList, onOpen: () -> Unit, onPlay: () -> Unit) {
+    Box(
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(168.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF7A2A00), Color(0xFF2A1240)))).clickable(onClick = onOpen),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            RemoteImage(m.cover, maxWidth, Modifier.align(Alignment.CenterEnd), shape = RoundedCornerShape(0.dp), seed = m.title)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .85f), Color.Black.copy(alpha = .35f), Color.Transparent))))
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(.7f)) {
+            Text("Tu mix del día", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+            Text("Basado en tu música y gustos · ${m.title}", color = Color.White.copy(alpha = .8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(14.dp).size(50.dp).clip(CircleShape).background(Color.White).clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(30.dp)) }
+    }
+}
+
+private val MIX_COLORS = listOf(
+    listOf(Color(0xFFFF6A00), Color(0xFFB33A00)),
+    listOf(Color(0xFF8E2DE2), Color(0xFF4A00A0)),
+    listOf(Color(0xFF2D6BFF), Color(0xFF1530A0)),
+    listOf(Color(0xFFE0245E), Color(0xFF7A0F35)),
+    listOf(Color(0xFF00A884), Color(0xFF005C48)),
+)
+
+/** «Mixes para ti»: tarjetas de color con play arriba y el nombre abajo. */
+@Composable
+private fun MixColorCard(m: mx.atvsonar.app.online.OnlineList, index: Int, onClick: () -> Unit) {
+    val colors = MIX_COLORS[index.mod(MIX_COLORS.size)]
+    Column(Modifier.width(128.dp).clickable(onClick = onClick)) {
+        Box(Modifier.size(128.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(colors))) {
+            RemoteImage(m.cover, 128.dp, Modifier.graphicsLayer { alpha = .22f }, shape = RoundedCornerShape(12.dp), seed = m.title)
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp))
+            Text(m.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(m.subtitle, color = C.Sub, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

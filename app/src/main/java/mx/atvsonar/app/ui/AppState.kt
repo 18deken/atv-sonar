@@ -96,6 +96,7 @@ class AppState {
             queueOpen -> queueOpen = false
             playerOpen -> playerOpen = false
             stacks[tab].size > 1 -> stacks[tab].removeAt(stacks[tab].lastIndex)
+            tab == 2 && libFilter != null -> libFilter = null
             tab != 0 -> tab = 0
             else -> return false
         }
