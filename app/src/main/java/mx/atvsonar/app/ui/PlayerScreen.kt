@@ -266,7 +266,23 @@ fun PlayerScreen() {
         drawCircle(Brush.radialGradient(listOf(C.Accent.copy(alpha = .55f), Color.Transparent), center = Offset(0f, 0f), radius = size.width * .75f), size.width * .75f, Offset(0f, 0f))
         drawCircle(Brush.radialGradient(listOf(C.Accent.copy(alpha = .28f), Color.Transparent), center = Offset(size.width, size.height * .55f), radius = size.width * .6f), size.width * .6f, Offset(size.width, size.height * .55f))
     }) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        val sheet = LocalSheet.current
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .pointerInput(sheet) {
+                    // deslizar hacia abajo esconde el reproductor siguiendo al dedo
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onDragEnd = { if (sheet != null) sheet.settle(tracker.calculateVelocity().y) else if (tracker.calculateVelocity().y > 800f) app.playerOpen = false },
+                        onDragCancel = { sheet?.settle(0f) },
+                    ) { change, d ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                        sheet?.dragBy(d)
+                    }
+                },
+        ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { app.playerOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Cerrar", modifier = Modifier.size(34.dp)) }
                 Spacer(Modifier.weight(1f))
