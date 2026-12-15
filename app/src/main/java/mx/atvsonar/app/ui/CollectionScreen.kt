@@ -1,5 +1,9 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.material.icons.rounded.Share
+
+import androidx.compose.material.icons.rounded.Edit
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,73 +116,34 @@ fun CollectionScreen(key: String) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item {
-                Column(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(headerColor.darken(.15f), headerColor.darken(.55f), C.Bg)))
-                        .statusBarsPadding().padding(top = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CollArt(coll, 230.dp, Modifier.clickable(enabled = mx.atvsonar.app.data.Covers.supports(key)) { app.coverFor = key }, corner = 4.dp)
-                    Spacer(Modifier.height(20.dp))
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Text(
-                            coll.title, style = if (coll.title.length > 22) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (coll.kind == CollKind.ALBUM) {
-                            val artist = lib.albumById[key.removePrefix("album:").toLongOrNull()]?.artist ?: ""
-                            Text(artist, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable {
-                                lib.artist(mx.atvsonar.app.data.splitArtists(artist).first())?.let { app.go(Route.Coll(Keys.artist(it.name))) }
-                            })
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        val meta = buildString {
-                            append(when (coll.kind) {
-                                CollKind.ALBUM -> "Álbum" + (coll.subtitle.substringAfter(" · ", "").takeIf { it.isNotEmpty() }?.let { " • $it" } ?: "")
-                                CollKind.FOLDER -> coll.subtitle
-                                else -> coll.subtitle
-                            })
-                            if (songs.isNotEmpty()) append(" • ").append(formatLongDuration(songs.sumOf { it.durationMs }))
-                        }
-                        Text(meta, color = C.Sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { PlayerConn.addToQueue(songs); app.say("Se agregó a la fila") }, enabled = songs.isNotEmpty()) {
-                            Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Agregar a la fila", tint = C.Sub)
-                        }
-                        if (playlistId == null) IconButton(onClick = { app.addToPlaylist = songs }, enabled = songs.isNotEmpty()) {
-                            Icon(Icons.Rounded.AddCircleOutline, "Agregar a playlist", tint = C.Sub)
-                        } else IconButton(onClick = { app.go(Route.AddSongs(playlistId)) }) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Agregar canciones", tint = C.Sub)
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más", tint = C.Sub) }
-                            DropdownMenu(menu, { menu = false }) {
-                                if (songs.isNotEmpty()) DropdownMenuItem({ Text("Reproducir a continuación") }, { menu = false; PlayerConn.playNext(songs); app.say("Sonará a continuación") })
-                                if (playlistId != null) {
-                                    DropdownMenuItem({ Text("Cambiar nombre") }, { menu = false; rename = true })
-                                    DropdownMenuItem({ Text("Cambiar portada") }, { menu = false; app.coverFor = key })
-                                    DropdownMenuItem({ Text("Eliminar playlist", color = C.Red) }, { menu = false; delete = true })
-                                }
-                                if (songs.isNotEmpty()) DropdownMenuItem({ Text("Etiquetar con ${mx.atvsonar.app.data.Online.source().name}") }, { menu = false; app.go(Route.AutoTag(key)) })
-                                if (coll.kind == CollKind.FOLDER) {
-                                    DropdownMenuItem({ Text("Excluir esta carpeta") }, { menu = false; app.confirmExclude = key.removePrefix("folder:") })
-                                }
-                                if (coll.kind == CollKind.LIKED) DropdownMenuItem({ Text("Cambiar portada") }, { menu = false; app.coverFor = key })
-                                if (coll.kind == CollKind.ARTIST) DropdownMenuItem({ Text("Cambiar foto del artista") }, { menu = false; app.artistPhotoFor = coll.title })
-                                if (coll.kind == CollKind.ARTIST) DropdownMenuItem({ Text("Buscar su perfil en línea") }, { menu = false; app.pickArtistFor = coll.title })
-                                if (coll.kind == CollKind.ARTIST && mx.atvsonar.app.data.Store.artistLink(coll.title) != null)
-                                    DropdownMenuItem({ Text("Restablecer perfil en línea") }, { menu = false; mx.atvsonar.app.data.Store.unlinkArtist(coll.title); app.say("Se buscará su perfil automáticamente") })
-                                if (songs.isNotEmpty()) DropdownMenuItem({ Text("Eliminar canciones…", color = C.Red) }, { menu = false; app.go(Route.SelectDelete(key)) })
-                                if (store.contexts.containsKey(key)) DropdownMenuItem({ Text("Quitar de recientes") }, { menu = false; Store.removeContext(key) })
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (songs.isNotEmpty()) PlayShufflePills(
-                        { if (isThis && ui.count > 0) PlayerConn.toggle() else PlayerConn.play(songs, 0, key, label) },
-                        { PlayerConn.play(songs, -1, key, label, shuffle = true) },
-                    )
+                val ctxShare = androidx.compose.ui.platform.LocalContext.current
+                val kindLabel = when (coll.kind) {
+                    CollKind.ALBUM -> "Álbum"; CollKind.ARTIST -> "Artista"; CollKind.FOLDER -> "Carpeta"; CollKind.GENRE -> "Género"; else -> "Playlist"
+                }
+                val year = if (coll.kind == CollKind.ALBUM) coll.subtitle.substringAfter(" · ", "").takeIf { it.isNotEmpty() } else null
+                val meta = listOfNotNull(kindLabel, year, "${songs.size} ${if (songs.size == 1) "canción" else "canciones"}").joinToString(" • ")
+                val actions = buildList {
+                    if (playlistId != null) add(HeaderAction(Icons.Rounded.AddCircleOutline, "Agregar") { app.go(Route.AddSongs(playlistId)) })
+                    else if (songs.isNotEmpty()) add(HeaderAction(Icons.Rounded.AddCircleOutline, "Agregar") { app.addToPlaylist = songs })
+                    if (playlistId != null) add(HeaderAction(Icons.Rounded.Edit, "Editar") { rename = true })
+                    else if (mx.atvsonar.app.data.Covers.supports(key)) add(HeaderAction(Icons.Rounded.Edit, "Portada") { app.coverFor = key })
+                    if (songs.isNotEmpty()) add(HeaderAction(Icons.AutoMirrored.Rounded.QueueMusic, "A la fila") { PlayerConn.addToQueue(songs); app.say("Se agregó a la fila") })
+                    if (songs.isNotEmpty()) add(HeaderAction(Icons.Rounded.Share, "Compartir") { shareList(ctxShare, coll.title, songs) })
+                }
+                ListHeader(
+                    title = coll.title, meta = meta,
+                    status = if (songs.isNotEmpty()) "Guardada en tu biblioteca" else null, statusDone = true,
+                    actions = actions,
+                    onPlay = if (songs.isEmpty()) null else ({ if (isThis && ui.count > 0) PlayerConn.toggle() else PlayerConn.play(songs, 0, key, label) }),
+                    onShuffle = if (songs.isEmpty()) null else ({ PlayerConn.play(songs, -1, key, label, shuffle = true) }),
+                    extraLine = if (coll.kind == CollKind.ALBUM) ({
+                        val artist = lib.albumById[key.removePrefix("album:").toLongOrNull()]?.artist ?: ""
+                        Text(artist, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable {
+                            lib.artist(mx.atvsonar.app.data.splitArtists(artist).first())?.let { app.go(Route.Coll(Keys.artist(it.name))) }
+                        })
+                    }) else null,
+                ) { size ->
+                    CollArt(coll, size, Modifier.clickable(enabled = mx.atvsonar.app.data.Covers.supports(key)) { app.coverFor = key }, corner = 14.dp, square = true)
                 }
             }
             if (songs.isEmpty()) item {
@@ -210,7 +175,9 @@ fun CollectionScreen(key: String) {
                     SongRow(
                         s, onClick = { PlayerConn.play(songs, i, key, label) }, contextKey = key,
                         showArt = coll.kind != CollKind.ALBUM,
+                        number = if (coll.kind == CollKind.ALBUM) i + 1 else null,
                         subtitle = if (coll.kind == CollKind.ALBUM) s.artist else null,
+                        listStyle = true,
                     )
                 }
                 if (coll.kind == CollKind.FOLDER) {
@@ -227,16 +194,37 @@ fun CollectionScreen(key: String) {
 
         // barra superior (aparece el título al desplazarse, como en Spotify)
         Row(
-            Modifier.fillMaxWidth().background(if (collapsed) headerColor.darken(.55f) else Color.Transparent).statusBarsPadding()
+            Modifier.fillMaxWidth().background(if (collapsed) C.Bg else Color.Transparent).statusBarsPadding()
                 .height(56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { app.back() }) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = if (collapsed) 0f else .35f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás")
-                }
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás")
             }
             if (collapsed) Text(coll.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            else Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más") }
+                DropdownMenu(menu, { menu = false }, containerColor = C.Sheet) {
+                    if (songs.isNotEmpty()) DropdownMenuItem({ Text("Reproducir a continuación") }, { menu = false; PlayerConn.playNext(songs); app.say("Sonará a continuación") })
+                    if (playlistId != null) {
+                        DropdownMenuItem({ Text("Cambiar nombre") }, { menu = false; rename = true })
+                        DropdownMenuItem({ Text("Cambiar portada") }, { menu = false; app.coverFor = key })
+                        DropdownMenuItem({ Text("Eliminar playlist", color = C.Red) }, { menu = false; delete = true })
+                    }
+                    if (songs.isNotEmpty()) DropdownMenuItem({ Text("Etiquetar con ${mx.atvsonar.app.data.Online.source().name}") }, { menu = false; app.go(Route.AutoTag(key)) })
+                    if (coll.kind == CollKind.FOLDER) {
+                        DropdownMenuItem({ Text("Excluir esta carpeta") }, { menu = false; app.confirmExclude = key.removePrefix("folder:") })
+                    }
+                    if (coll.kind == CollKind.LIKED) DropdownMenuItem({ Text("Cambiar portada") }, { menu = false; app.coverFor = key })
+                    if (coll.kind == CollKind.ARTIST) DropdownMenuItem({ Text("Cambiar foto del artista") }, { menu = false; app.artistPhotoFor = coll.title })
+                    if (coll.kind == CollKind.ARTIST) DropdownMenuItem({ Text("Buscar su perfil en línea") }, { menu = false; app.pickArtistFor = coll.title })
+                    if (coll.kind == CollKind.ARTIST && mx.atvsonar.app.data.Store.artistLink(coll.title) != null)
+                        DropdownMenuItem({ Text("Restablecer perfil en línea") }, { menu = false; mx.atvsonar.app.data.Store.unlinkArtist(coll.title); app.say("Se buscará su perfil automáticamente") })
+                    if (songs.isNotEmpty()) DropdownMenuItem({ Text("Eliminar canciones…", color = C.Red) }, { menu = false; app.go(Route.SelectDelete(key)) })
+                    if (store.contexts.containsKey(key)) DropdownMenuItem({ Text("Quitar de recientes") }, { menu = false; Store.removeContext(key) })
+                }
+            }
         }
     }
 
@@ -359,4 +347,17 @@ fun SelectDeleteScreen(key: String) {
             ) { Text(if (selected.isEmpty()) "Selecciona canciones" else "Eliminar ${selected.size} del teléfono", fontWeight = FontWeight.Bold, color = Color.White) }
         }
     }
+}
+
+
+/** Comparte el nombre de la lista y sus canciones como texto. */
+fun shareList(ctx: android.content.Context, title: String, songs: List<mx.atvsonar.app.data.Song>) {
+    val text = buildString {
+        append(title).append("\n\n")
+        songs.take(50).forEachIndexed { i, s -> append(i + 1).append(". ").append(s.title).append(" — ").append(s.artist).append('\n') }
+        if (songs.size > 50) append("… y ${songs.size - 50} más\n")
+        append("\nCompartido desde SONAR")
+    }
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+    runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Compartir").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

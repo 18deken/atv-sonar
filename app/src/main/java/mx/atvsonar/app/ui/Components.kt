@@ -1,5 +1,17 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
+
+import androidx.compose.material.icons.rounded.DownloadDone
+
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.ui.geometry.Offset
+
+import androidx.compose.ui.draw.drawBehind
+
+import mx.atvsonar.app.data.formatDuration
+
 import androidx.compose.material.icons.rounded.PlayArrow
 import mx.atvsonar.app.playback.remoteVideoId
 
@@ -191,7 +203,7 @@ private fun IconTile(icon: ImageVector, brush: Brush, size: Dp, shape: Shape, mo
 /** Imagen de una colección: portada, mosaico, círculo de artista o ícono. */
 @Composable
 fun CollArt(coll: Coll, size: Dp, modifier: Modifier = Modifier, corner: Dp = 4.dp, square: Boolean = false) {
-    val shape = if (coll.kind == CollKind.ARTIST && !square) CircleShape else RoundedCornerShape(corner)
+    val shape = if (coll.kind == CollKind.ARTIST && !square) artShape(size) else RoundedCornerShape(corner)
     if (mx.atvsonar.app.data.Covers.supports(coll.key)) {
         val ctx = LocalContext.current
         val ver by mx.atvsonar.app.data.Covers.version.collectAsState()
@@ -233,7 +245,7 @@ fun CollArt(coll: Coll, size: Dp, modifier: Modifier = Modifier, corner: Dp = 4.
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Folder, null, tint = C.Accent, modifier = Modifier.size(size * 0.22f)) }
         }
-        coll.kind == CollKind.ARTIST -> ArtistArt(coll.title, coll.artSongs.firstOrNull(), size, modifier, if (square) shape else CircleShape)
+        coll.kind == CollKind.ARTIST -> ArtistArt(coll.title, coll.artSongs.firstOrNull(), size, modifier, shape)
         else -> Art(coll.artSongs.firstOrNull(), modifier, size, shape)
     }
 }
@@ -279,13 +291,27 @@ fun SongRow(
     number: Int? = null,
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    listStyle: Boolean = false,
+) {
+    val app = LocalApp.current
+    val isCurrent = Snap.currentId == song.id
+    if (listStyle) Box(Modifier.fillMaxWidth()) {
+        SongRowInner(song, onClick, contextKey, showArt, number, subtitle, trailing, true)
+        androidx.compose.material3.HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = if (showArt) 78.dp else 16.dp, end = 12.dp), color = Color.White.copy(alpha = .08f))
+    } else SongRowInner(song, onClick, contextKey, showArt, number, subtitle, trailing, false)
+}
+
+@Composable
+private fun SongRowInner(
+    song: Song, onClick: () -> Unit, contextKey: String, showArt: Boolean, number: Int?, subtitle: String?,
+    trailing: (@Composable () -> Unit)?, listStyle: Boolean,
 ) {
     val app = LocalApp.current
     val isCurrent = Snap.currentId == song.id
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = { app.menu = MenuReq(song, contextKey) })
-            .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, top = if (listStyle) 9.dp else 6.dp, bottom = if (listStyle) 9.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {
@@ -294,7 +320,7 @@ fun SongRow(
                 else Text("$number", color = C.Sub, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (showArt) { Art(song, size = 50.dp); Spacer(Modifier.width(12.dp)) }
+        if (showArt) { Art(song, size = if (listStyle) 52.dp else 50.dp, shape = if (listStyle) RoundedCornerShape(8.dp) else RoundedCornerShape(4.dp)); Spacer(Modifier.width(12.dp)) }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isCurrent && number == null) { Equalizer(playing = Snap.playing); Spacer(Modifier.width(6.dp)) }
@@ -311,6 +337,7 @@ fun SongRow(
                 )
             }
         }
+        if (listStyle && song.durationMs > 0) Text(formatDuration(song.durationMs), color = C.Sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
         if (trailing != null) trailing()
         else IconButton(onClick = { app.menu = MenuReq(song, contextKey) }) {
             Icon(Icons.Rounded.MoreVert, "Más opciones", tint = C.Sub)
@@ -418,7 +445,7 @@ fun normalizeSearch(s: String): String =
 
 /** Foto del artista (descargada) o, si no hay, la portada de su álbum en círculo. */
 @Composable
-fun ArtistArt(name: String, fallback: Song?, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
+fun ArtistArt(name: String, fallback: Song?, size: Dp, modifier: Modifier = Modifier, shape: Shape = artShape(size)) {
     val ctx = LocalContext.current
     val ver by mx.atvsonar.app.data.ArtistPhotos.version.collectAsState()
     var bmp by remember(name, ver) { mutableStateOf(mx.atvsonar.app.data.ArtistPhotos.cached(name)) }
@@ -435,5 +462,74 @@ fun ArtistArt(name: String, fallback: Song?, size: Dp, modifier: Modifier = Modi
         Box(modifier.size(size).clip(shape).background(C.CardHi), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size(size * 0.38f))
         }
+    }
+}
+
+
+/** Cuadro con esquinas redondeadas para portadas y fotos (artistas incluidos), proporcional al tamaño. */
+fun artShape(size: Dp) = RoundedCornerShape((size.value * 0.08f).coerceIn(4f, 18f).dp)
+
+data class HeaderAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/** Encabezado de lista abierta (playlist, mix, álbum…): portada a un lado, datos, botones y fila de íconos. */
+@Composable
+fun ListHeader(
+    title: String,
+    meta: String,
+    status: String?,
+    statusDone: Boolean,
+    actions: List<HeaderAction>,
+    onPlay: (() -> Unit)?,
+    onShuffle: (() -> Unit)?,
+    extraLine: (@Composable () -> Unit)? = null,
+    underTopBar: Boolean = true,
+    cover: @Composable (Dp) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            drawCircle(
+                Brush.radialGradient(listOf(C.Accent.copy(alpha = .5f), Color.Transparent), center = Offset(0f, 0f), radius = size.width * .8f),
+                size.width * .8f, Offset(0f, 0f),
+            )
+        }.then(if (underTopBar) Modifier.statusBarsPadding().padding(top = 56.dp) else Modifier.padding(top = 8.dp)),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.shadow(14.dp, RoundedCornerShape(14.dp))) { cover(150.dp) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    fontSize = if (title.length > 24) 22.sp else 28.sp, lineHeight = if (title.length > 24) 26.sp else 32.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                extraLine?.invoke()
+                Text(meta, color = C.Sub, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (status != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (statusDone) Box(Modifier.size(24.dp).clip(CircleShape).background(C.Accent), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        } else Icon(Icons.Rounded.DownloadDone, null, tint = C.Sub, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(status, fontSize = 14.sp, color = if (statusDone) C.Text else C.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (onPlay != null && onShuffle != null) PlayShufflePills(onPlay, onShuffle)
+        if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            actions.forEach { a ->
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = a.onClick).padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(a.icon, a.label, tint = C.Text, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(a.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }

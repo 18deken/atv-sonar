@@ -1,5 +1,9 @@
 package mx.atvsonar.app.ui
 
+import androidx.compose.material.icons.rounded.Download
+
+import androidx.compose.material3.HorizontalDivider
+
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -243,7 +247,17 @@ fun OnlinePlus(track: DzTrack?, size: Dp = 26.dp, videoId: String? = null, title
 fun OnlineTrackRow(
     t: DzTrack, number: Int?, onClick: () -> Unit,
     showCover: Boolean = true, showAlbum: Boolean = true,
+    listStyle: Boolean = false,
 ) {
+    if (listStyle) Box(Modifier.fillMaxWidth()) {
+        OnlineTrackRowInner(t, number, onClick, showCover, false, true)
+        HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = if (showCover) 78.dp else 16.dp, end = 12.dp), color = Color.White.copy(alpha = .08f))
+    } else OnlineTrackRowInner(t, number, onClick, showCover, showAlbum, false)
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun OnlineTrackRowInner(t: DzTrack, number: Int?, onClick: () -> Unit, showCover: Boolean, showAlbum: Boolean, listStyle: Boolean) {
     val app = LocalApp.current
     val lib = Snap.lib
     val local = remember(t, lib) { LocalMatch.find(t, lib) }
@@ -251,7 +265,7 @@ fun OnlineTrackRow(
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true })
-            .padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 16.dp, end = 4.dp, top = if (listStyle) 9.dp else 7.dp, bottom = if (listStyle) 9.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {
@@ -260,7 +274,7 @@ fun OnlineTrackRow(
             }
         }
         if (showCover) {
-            RemoteImage(t.coverSmall, 48.dp, seed = t.album)
+            RemoteImage(t.coverSmall, if (listStyle) 52.dp else 48.dp, shape = RoundedCornerShape(if (listStyle) 8.dp else 4.dp), seed = t.album)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -276,7 +290,7 @@ fun OnlineTrackRow(
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
-                    listOf(t.artist, if (showAlbum) t.album else "", fmtDuration(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
+                    listOf(t.artist, if (showAlbum) t.album else "", if (listStyle) "" else fmtDuration(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
                     color = C.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -284,6 +298,7 @@ fun OnlineTrackRow(
         if (app.resolvingId == t.id) {
             CircularProgressIndicator(Modifier.size(20.dp), color = C.Accent, strokeWidth = 2.dp)
         }
+        if (listStyle && t.durationSec > 0) Text(fmtDuration(t.durationSec), color = C.Sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
         OnlinePlus(t, 24.dp, localKnown = local != null)
         DropdownMenu(menu, { menu = false }, containerColor = C.Sheet) {
             DropdownMenuItem({ Text("Reproducir a continuación") }, { menu = false; PlayerConn.addOnlineToQueue(listOf(t), next = true); app.say("Sonará a continuación") },
@@ -365,7 +380,7 @@ fun DownloadedChip(modifier: Modifier = Modifier) {
 @Composable
 fun ArtistCircle(a: DzArtist, onClick: () -> Unit, width: Dp = 120.dp) {
     Column(Modifier.width(width).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        RemoteImage(a.picture, width, shape = CircleShape, placeholder = Icons.Rounded.Person, seed = a.name)
+        RemoteImage(a.picture, width, shape = artShape(width), placeholder = Icons.Rounded.Person, seed = a.name)
         Spacer(Modifier.height(8.dp))
         Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
         Text("Artista", color = C.Sub, style = MaterialTheme.typography.bodySmall)
@@ -503,21 +518,34 @@ fun OnlineListScreen(key: String, title: String) {
         if (list == null) { Loading(error, retry); return@Column }
         LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
             item {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RemoteImage(list.cover, 200.dp, shape = RoundedCornerShape(6.dp), seed = list.title)
-                    Spacer(Modifier.height(14.dp))
-                    Text(list.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(list.subtitle + " · ${list.tracks.size} canciones", color = C.Sub, fontSize = 13.sp)
+                val ctx = LocalContext.current
+                val lib = Snap.lib
+                val owned = remember(list, lib) { list.tracks.count { LocalMatch.find(it, lib) != null } }
+                var saving by remember { mutableStateOf(false) }
+                val all = owned >= list.tracks.size && list.tracks.isNotEmpty()
+                val actions = buildList {
+                    add(HeaderAction(Icons.Rounded.AddCircleOutline, "Agregar") { PlayerConn.addOnlineToQueue(list.tracks); app.say("Agregado a la fila") })
+                    if (!all) add(HeaderAction(Icons.Rounded.Download, if (saving) "Guardando…" else "Descargar") {
+                        if (saving) return@HeaderAction
+                        val missing = list.tracks.filter { LocalMatch.find(it, lib) == null }
+                        saving = true
+                        app.say("Guardando ${missing.size} canciones · mira el avance en Biblioteca › Descargas")
+                        scope.launch { try { missing.forEach { t -> runCatching { downloadOnline(ctx, app, t, null, t.title) } } } finally { saving = false } }
+                    })
+                    add(HeaderAction(Icons.Rounded.Share, "Compartir") { shareOnline(ctx, list.title, list.subtitle) })
                 }
-            }
-            item {
-                PlayShuffleRow(
-                    { app.playOnline(scope, list.tracks, 0, list.title, "ol:$key") },
-                    { PlayerConn.playOnline(list.tracks, -1, list.title, "ol:$key", shuffle = true) },
-                )
+                ListHeader(
+                    title = list.title, meta = "Playlist • ${list.tracks.size} canciones",
+                    status = when { all -> "Guardada en tu biblioteca"; owned > 0 -> "$owned de ${list.tracks.size} descargadas"; else -> null },
+                    statusDone = all, actions = actions,
+                    onPlay = { app.playOnline(scope, list.tracks, 0, list.title, "ol:$key") },
+                    onShuffle = { PlayerConn.playOnline(list.tracks, -1, list.title, "ol:$key", shuffle = true) },
+                    extraLine = if (list.subtitle.isNotBlank()) ({ Text(list.subtitle, color = C.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+                    underTopBar = false,
+                ) { size -> RemoteImage(list.cover, size, shape = RoundedCornerShape(14.dp), seed = list.title) }
             }
             itemsIndexed(list.tracks, key = { _, t -> "t" + t.id }) { i, t ->
-                OnlineTrackRow(t, if (key.startsWith("top") || key.startsWith("genre:")) i + 1 else null, { app.playOnline(scope, list.tracks, i, list.title, "ol:$key") })
+                OnlineTrackRow(t, if (key.startsWith("top") || key.startsWith("genre:")) i + 1 else null, { app.playOnline(scope, list.tracks, i, list.title, "ol:$key") }, listStyle = true)
             }
         }
     }
@@ -624,7 +652,7 @@ fun OnlineArtistScreen(id: Long, name: String, localName: String? = null) {
                     }
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, C.AccentDark.copy(alpha = .25f), C.Bg))))
                     Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RemoteImage(p.artist.picture, 88.dp, Modifier.border(2.dp, C.Accent, CircleShape), shape = CircleShape, placeholder = Icons.Rounded.Person, seed = p.artist.name)
+                        RemoteImage(p.artist.picture, 88.dp, Modifier.border(2.dp, C.Accent, artShape(88.dp)), shape = artShape(88.dp), placeholder = Icons.Rounded.Person, seed = p.artist.name)
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text(p.artist.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -741,7 +769,7 @@ fun LazyListScope.onlineSearchItems(
     if (kind == 0) r.artists.firstOrNull()?.let { a ->
         item(key = "o-topartist") {
             Row(Modifier.fillMaxWidth().clickable { app.go(Route.OnlineArtist(a.id, a.name)) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                RemoteImage(a.picture, 50.dp, shape = CircleShape, placeholder = Icons.Rounded.Person, seed = a.name)
+                RemoteImage(a.picture, 50.dp, shape = artShape(50.dp), placeholder = Icons.Rounded.Person, seed = a.name)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(a.name, style = MaterialTheme.typography.bodyLarge)
@@ -775,7 +803,7 @@ fun LazyListScope.onlineSearchItems(
             item(key = "o-ar") { CardStrip(r.artists.drop(1), { "o-ar" + it.id }) { a -> ArtistCircle(a, { app.go(Route.OnlineArtist(a.id, a.name)) }, 100.dp) } }
         } else items(r.artists, key = { "o-ar" + it.id }) { a ->
             Row(Modifier.fillMaxWidth().clickable { app.go(Route.OnlineArtist(a.id, a.name)) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                RemoteImage(a.picture, 50.dp, shape = CircleShape, placeholder = Icons.Rounded.Person, seed = a.name)
+                RemoteImage(a.picture, 50.dp, shape = artShape(50.dp), placeholder = Icons.Rounded.Person, seed = a.name)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(a.name, style = MaterialTheme.typography.bodyLarge)
@@ -888,7 +916,7 @@ fun ArtistPickDialog(name: String) {
                                     }.padding(vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    RemoteImage(h.artist.picture, 48.dp, shape = CircleShape, placeholder = Icons.Rounded.Person, seed = h.artist.name)
+                                    RemoteImage(h.artist.picture, 48.dp, shape = artShape(48.dp), placeholder = Icons.Rounded.Person, seed = h.artist.name)
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(h.artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -479,7 +479,7 @@ fun ArtistPhotoSheet(name: String) {
                                 app.say(if (ok) "Foto actualizada" else "No se pudo descargar"); if (ok) close()
                             }
                         }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            UrlImage(c.imageUrl, 100.dp, Modifier.clip(CircleShape))
+                            UrlImage(c.imageUrl, 100.dp, Modifier.clip(artShape(100.dp)))
                             Text(c.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(c.source, fontSize = 11.sp, color = C.Dim)
                         }
