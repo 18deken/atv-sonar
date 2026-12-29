@@ -69,7 +69,7 @@ object YtDlpCloudResolver {
                 artist = deezer?.artist ?: "Online",
                 album = deezer?.album.orEmpty(),
                 durationMs = root.optLong("duration", 0L).coerceAtLeast(0L) * 1000L,
-                artworkUrl = deezer?.coverBig ?: artworkUrl ?: root.optString("thumbnail").ifBlank { null },
+                artworkUrl = deezer?.coverBig ?: artworkUrl ?: root.optString("thumbnail").takeIf { it.startsWith("https://") },
                 audioUrl = audioUrl,
                 mimeType = mime,
                 deezer = deezer,
