@@ -36,12 +36,17 @@ def choose_audio_format(info: dict[str, Any]) -> dict[str, Any] | None:
         audio_only = [f for f in requested if f.get("url") and f.get("acodec") not in (None, "none") and f.get("vcodec") == "none"]
     if not audio_only:
         return None
-    return max(audio_only, key=lambda f: (f.get("abr") or 0, f.get("asr") or 0, f.get("filesize") or 0))
+    # Preferir AAC/m4a (itag 140): YouTube deja reproducir esa URL desde el dispositivo del usuario,
+    # mientras que la de webm/opus (itag 251) suele quedar ligada a la IP del servidor y responde 403.
+    # Además m4a funciona en todos los navegadores, incluido Safari en iPhone.
+    m4a = [f for f in audio_only if f.get("ext") == "m4a" or str(f.get("acodec") or "").startswith("mp4a")]
+    pool = m4a or audio_only
+    return max(pool, key=lambda f: (f.get("abr") or 0, f.get("asr") or 0, f.get("filesize") or 0))
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "sonar-ytdlp"}
+    return {"status": "ok", "service": "sonar-ytdlp", "format": "m4a-first"}
 
 
 @app.post("/v1/audio/resolve")
@@ -57,7 +62,7 @@ def resolve_audio(payload: ResolveRequest, authorization: str | None = Header(de
         "no_warnings": True,
         "noplaylist": True,
         "skip_download": True,
-        "format": "bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "extract_flat": False,
         "socket_timeout": 15,
         "retries": 1,
