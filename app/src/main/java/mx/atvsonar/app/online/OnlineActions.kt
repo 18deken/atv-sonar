@@ -3,6 +3,7 @@ package mx.atvsonar.app.online
 import android.content.Context
 import mx.atvsonar.app.data.YtCandidate
 import mx.atvsonar.app.playback.PlayerConn
+import kotlinx.coroutines.CancellationException
 
 /** Qué pasó al intentar reproducir/descargar una canción de Deezer. */
 sealed interface MatchOutcome {
@@ -30,7 +31,14 @@ object OnlineActions {
     fun remember(t: DzTrack, c: YtCandidate) = mx.atvsonar.app.playback.OnlineResolver.choose(t.id, c)
 
     suspend fun play(context: Context, t: DzTrack, c: YtCandidate, label: String = "Online") {
-        val track = YtDlpResolver.resolveYouTubeAudio(context, c.videoId, t.title, t.coverBig, deezer = t)
+        val track = try {
+            YtDlpCloudResolver.resolve(c.videoId, t.title, t.coverBig, deezer = t)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Mantiene la reproducción disponible si el servicio remoto falla.
+            YtDlpResolver.resolveYouTubeAudio(context, c.videoId, t.title, t.coverBig, deezer = t)
+        }
         PlayerConn.playRemote(listOf(track), label = label)
     }
 
